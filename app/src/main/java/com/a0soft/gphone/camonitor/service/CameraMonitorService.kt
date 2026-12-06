@@ -801,9 +801,9 @@ class CameraMonitorService : Service() {
                 app.webRtcManager.broadcastDataChannelCommand(
                     ControlCommand.TorchReport(app.torchManager.isTorchOn.value)
                 )
-                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.CameraStateReport(isCameraEnabled))
-                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.CameraFacingReport(app.webRtcManager.isFrontCameraSelected))
-                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.LowDataModeReport(app.webRtcManager.isLowDataModeEnabled))
+                app.webRtcManager.sendDataChannelCommand(peerId, ControlCommand.CameraStateReport(isCameraEnabled))
+                app.webRtcManager.sendDataChannelCommand(peerId, ControlCommand.CameraFacingReport(app.webRtcManager.isFrontCameraSelected))
+                app.webRtcManager.sendDataChannelCommand(peerId, ControlCommand.LowDataModeReport(app.webRtcManager.isLowDataModeEnabled))
             }
             is ControlCommand.FpsReport -> {
                 // Not handled by sender
