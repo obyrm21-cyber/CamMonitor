@@ -130,7 +130,46 @@ class WebRtcManager(private val context: Context) {
 
     @Volatile
     private var isCameraCapturing = false
+    @Volatile private var isLowDataMode = false
     val isCameraCaptureActive: Boolean get() = isCameraCapturing
+    val isLowDataModeEnabled: Boolean get() = isLowDataMode
+    val isFrontCameraSelected: Boolean get() = cameraXCapturer?.isFrontCamera == true
+
+    fun stopCameraSensorOnly() {
+        try {
+            localVideoTrack?.setEnabled(false)
+            if (isCameraCapturing) videoCapturer?.stopCapture()
+            isCameraCapturing = false
+            _isNightModeActive.value = false
+            AppLogger.i(tag, "Camera sensor stopped; peer connections and audio remain active")
+        } catch (e: Exception) {
+            AppLogger.e(tag, "Failed stopping camera sensor only", e)
+        }
+    }
+
+    fun switchCamera(): Boolean = cameraXCapturer?.switchCamera() ?: false
+
+    fun setLowDataMode(enabled: Boolean) {
+        if (isLowDataMode == enabled) return
+        isLowDataMode = enabled
+        if (isCameraCapturing) {
+            try {
+                videoCapturer?.stopCapture()
+                isCameraCapturing = false
+                val width = if (enabled) 640 else AppConfig.VIDEO_WIDTH
+                val height = if (enabled) 360 else AppConfig.VIDEO_HEIGHT
+                val fps = if (enabled) 10 else AppConfig.VIDEO_TARGET_FPS
+                videoSource?.adaptOutputFormat(width, height, fps)
+                _streamFps.value = fps
+                videoCapturer?.startCapture(width, height, fps)
+                isCameraCapturing = true
+                peerConnections.values.forEach { configureVideoSenders(it) }
+                AppLogger.i(tag, "Low data mode changed: enabled=$enabled, ${width}x${height}@${fps}fps")
+            } catch (e: Exception) {
+                AppLogger.e(tag, "Failed applying low data mode", e)
+            }
+        }
+    }
     var onCameraUnexpectedClosed: (() -> Unit)? = null
     private var cameraXCapturer: com.a0soft.gphone.camonitor.data.camera.CameraXVideoCapturer? = null
 
@@ -183,17 +222,29 @@ class WebRtcManager(private val context: Context) {
     }
 
     fun startCameraCapture(
-        width: Int = AppConfig.VIDEO_WIDTH,
-        height: Int = AppConfig.VIDEO_HEIGHT,
-        fps: Int = AppConfig.VIDEO_TARGET_FPS
+        width: Int = if (isLowDataMode) 640 else AppConfig.VIDEO_WIDTH,
+        height: Int = if (isLowDataMode) 360 else AppConfig.VIDEO_HEIGHT,
+        fps: Int = if (isLowDataMode) 10 else AppConfig.VIDEO_TARGET_FPS,
+        startSensor: Boolean = true
     ) {
         val factory = peerConnectionFactory ?: return
 
-        if (localVideoTrack != null && isCameraCapturing) return // Already running healthy
-
-        if (localVideoTrack != null && !isCameraCapturing) {
-            AppLogger.w(tag, "localVideoTrack existed but capturer was not active. Releasing and restarting camera hardware.")
-            releaseCameraHardwareOnly()
+        if (localVideoTrack != null) {
+            if (startSensor && !isCameraCapturing) {
+                try {
+                    videoSource?.adaptOutputFormat(width, height, fps)
+                    videoCapturer?.startCapture(width, height, fps)
+                    localVideoTrack?.setEnabled(true)
+                    isCameraCapturing = true
+                    _streamFps.value = fps
+                    AppLogger.i(tag, "Existing camera track activated: ${width}x${height}@${fps}fps")
+                } catch (e: Exception) {
+                    AppLogger.e(tag, "Failed activating existing camera track", e)
+                }
+            } else if (!startSensor) {
+                localVideoTrack?.setEnabled(false)
+            }
+            return
         }
 
         val capturer = com.a0soft.gphone.camonitor.data.camera.CameraXVideoCapturer(context, preferNightMode = true).apply {
@@ -238,12 +289,16 @@ class WebRtcManager(private val context: Context) {
         vSource.adaptOutputFormat(width, height, capturer.finalFps)
 
         capturer.initialize(helper, context, vSource.capturerObserver)
-        capturer.startCapture(width, height, fps)
-        isCameraCapturing = true
-        _streamFps.value = capturer.finalFps
+        if (startSensor) {
+            capturer.startCapture(width, height, fps)
+            isCameraCapturing = true
+        } else {
+            isCameraCapturing = false
+        }
+        _streamFps.value = if (startSensor) capturer.finalFps else fps
 
         val track = factory.createVideoTrack("CAM_VIDEO_TRACK", vSource).apply {
-            setEnabled(true)
+            setEnabled(startSensor)
         }
         localVideoTrack = track
         localRenderer?.let { track.addSink(it) }
@@ -286,7 +341,7 @@ class WebRtcManager(private val context: Context) {
             }
         }
 
-        AppLogger.i(tag, "Camera capture started: ${width}x${height}@${fps}fps (back camera)")
+        AppLogger.i(tag, "Sender media tracks prepared: cameraActive=$isCameraCapturing, ${width}x${height}@${fps}fps")
     }
 
     fun configureVideoSender(sender: RtpSender?) {
@@ -298,8 +353,8 @@ class WebRtcManager(private val context: Context) {
                 parameters.encodings.forEach { encoding ->
                     encoding.scaleResolutionDownBy = 1.0
                     encoding.maxFramerate = _streamFps.value
-                    encoding.minBitrateBps = AppConfig.VIDEO_MIN_BITRATE_BPS
-                    encoding.maxBitrateBps = AppConfig.VIDEO_MAX_BITRATE_BPS
+                    encoding.minBitrateBps = if (isLowDataMode) 80_000 else AppConfig.VIDEO_MIN_BITRATE_BPS
+                    encoding.maxBitrateBps = if (isLowDataMode) 300_000 else AppConfig.VIDEO_MAX_BITRATE_BPS
                 }
             }
             val result = sender.setParameters(parameters)
