@@ -127,6 +127,31 @@ class CameraXVideoCapturer(
     private var lastHeight: Int = AppConfig.VIDEO_HEIGHT
     private var lastFramerate: Int = AppConfig.VIDEO_TARGET_FPS
     private var isTorchActive: Boolean = false
+    @Volatile private var useFrontCamera: Boolean = false
+    val isFrontCamera: Boolean get() = useFrontCamera
+
+    fun switchCamera(): Boolean {
+        useFrontCamera = !useFrontCamera
+        val targetFront = useFrontCamera
+        mainHandler.post {
+            if (isCapturing.get()) {
+                try {
+                    stopLightMonitoring()
+                    val selector = if (targetFront) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    isNightExtensionSupported = !targetFront && (extensionsManager?.isExtensionAvailable(selector, ExtensionMode.NIGHT) == true)
+                    val shouldUseNight = !targetFront && nightModeSetting != NightModeSetting.NORMAL &&
+                        (nightModeSetting == NightModeSetting.NIGHT || currentLux < LUX_THRESHOLD_NIGHT_ENTER)
+                    bindCameraSession(enableNight = shouldUseNight)
+                    if (!targetFront && nightModeSetting == NightModeSetting.AUTO && preferNightMode) startLightMonitoring()
+                } catch (e: Exception) {
+                    useFrontCamera = !targetFront
+                    AppLogger.e(tag, "Failed switching camera lens", e)
+                }
+            }
+        }
+        AppLogger.i(tag, "Camera lens requested: ${if (targetFront) "front" else "back"}")
+        return true
+    }
     var nightModeSetting: NightModeSetting = NightModeSetting.AUTO
         private set
 
@@ -311,8 +336,8 @@ class CameraXVideoCapturer(
                 }
             }
 
-            val baseSelector = CameraSelector.DEFAULT_BACK_CAMERA
-            val nightSupported = extManager.isExtensionAvailable(baseSelector, ExtensionMode.NIGHT)
+            val baseSelector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+            val nightSupported = !useFrontCamera && extManager.isExtensionAvailable(baseSelector, ExtensionMode.NIGHT)
             this.isNightExtensionSupported = nightSupported
 
             capturerLifecycleOwner.start()
@@ -351,11 +376,11 @@ class CameraXVideoCapturer(
         val extManager = extensionsManager ?: return
         val helper = surfaceTextureHelper ?: return
 
-        val baseSelector = CameraSelector.DEFAULT_BACK_CAMERA
+        val baseSelector = if (useFrontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
         val targetSelector: CameraSelector
         val actuallyNight: Boolean
 
-        if (enableNight) {
+        if (enableNight && !useFrontCamera) {
             if (isNightExtensionSupported) {
                 targetSelector = extManager.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.NIGHT)
                 AppLogger.i(tag, "Binding CameraX with ExtensionMode.NIGHT")
@@ -397,11 +422,12 @@ class CameraXVideoCapturer(
             .setResolutionSelector(resolutionSelector)
 
         val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-        val backCameraId = cameraManager?.cameraIdList?.firstOrNull { id ->
+        val wantedFacing = if (useFrontCamera) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
+        val selectedCameraId = cameraManager?.cameraIdList?.firstOrNull { id ->
             val chars = cameraManager.getCameraCharacteristics(id)
-            chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: "0"
-        val chars = cameraManager?.getCameraCharacteristics(backCameraId)
+            chars.get(CameraCharacteristics.LENS_FACING) == wantedFacing
+        } ?: cameraManager?.cameraIdList?.firstOrNull() ?: "0"
+        val chars = cameraManager?.getCameraCharacteristics(selectedCameraId)
         val availableFpsRanges = chars?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
         val selectedFpsRange = selectClosestSupportedFpsRange(availableFpsRanges, lastFramerate)
         finalFps = selectedFpsRange.upper
@@ -456,7 +482,7 @@ class CameraXVideoCapturer(
         if (isTorchActive) {
             camera?.cameraControl?.enableTorch(true)
         }
-        AppLogger.i(tag, "Camera session bound: nightActive=$actuallyNight (supported=$isNightExtensionSupported, bound=${boundWidth}x${boundHeight})")
+        AppLogger.i(tag, "Camera session bound: lens=${if (useFrontCamera) "front" else "back"}, nightActive=$actuallyNight (supported=$isNightExtensionSupported, bound=${boundWidth}x${boundHeight})")
     }
 
     private fun startLightMonitoring() {
