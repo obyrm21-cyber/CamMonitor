@@ -155,7 +155,7 @@ class CameraMonitorService : Service() {
             updateNotification(getString(R.string.notification_streaming_live))
         } else {
             manager.stopCameraSensorOnly()
-            updateNotification(getString(R.string.notification_waiting_for_viewers))
+            updateNotification(getString(R.string.notification_camera_off))
         }
         AppLogger.i(tag, "Camera enabled by user: $enabled")
     }
@@ -341,7 +341,12 @@ class CameraMonitorService : Service() {
         }
         isStreamingActive = true
         _streamingState.value = CameraStreamingState.WAITING_FOR_VIEWERS
-        updateNotification(getString(R.string.notification_waiting_for_viewers))
+        updateNotification(
+            getString(
+                if (isCameraEnabledByUser) R.string.notification_waiting_for_viewers
+                else R.string.notification_camera_off
+            )
+        )
 
         app.webRtcManager.onCameraUnexpectedClosed = {
             if (_streamingState.value == CameraStreamingState.STREAMING ||
@@ -378,14 +383,24 @@ class CameraMonitorService : Service() {
                 if (count > 0) {
                     acquireWifiLock()
                     _streamingState.value = CameraStreamingState.STREAMING
-                    updateNotification(getString(R.string.notification_streaming_live))
+                    updateNotification(
+                        getString(
+                            if (isCameraEnabledByUser) R.string.notification_streaming_live
+                            else R.string.notification_audio_only
+                        )
+                    )
                     cancelInactivityTimer()
                     startBatteryBroadcast()
                 } else if (_streamingState.value == CameraStreamingState.STREAMING ||
                     _streamingState.value == CameraStreamingState.WAITING_FOR_VIEWERS) {
                     releaseWifiLock()
                     _streamingState.value = CameraStreamingState.WAITING_FOR_VIEWERS
-                    updateNotification(getString(R.string.notification_waiting_for_viewers))
+                    updateNotification(
+                        getString(
+                            if (isCameraEnabledByUser) R.string.notification_waiting_for_viewers
+                            else R.string.notification_camera_off
+                        )
+                    )
                     stopBatteryBroadcast()
                     startInactivityTimer()
                 }
