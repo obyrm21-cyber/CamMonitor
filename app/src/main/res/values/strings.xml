@@ -10,6 +10,8 @@
     <string name="notification_title">CamMonitor Active</string>
     <string name="notification_text">Camera stream is active in the background</string>
     <string name="notification_waiting_for_viewers">Waiting for viewers to connect</string>
+    <string name="notification_camera_off">Camera off · microphone ready</string>
+    <string name="notification_audio_only">Audio only · camera off</string>
     <string name="notification_streaming_live">Streaming live to viewer</string>
     <string name="notification_standby_waiting">Camera in standby (sensor paused to save power). Waiting for viewers...</string>
 
