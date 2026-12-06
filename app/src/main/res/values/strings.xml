@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">CamMonitor</string>
+    <string name="app_name">CamMonitor Next</string>
     <string name="start_camera_mode">Start Camera Mode</string>
     <string name="start_viewer_mode">Start Viewer Mode</string>
     <string name="exit_camera_mode">Exit Camera Mode</string>
