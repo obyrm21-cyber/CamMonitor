@@ -162,6 +162,9 @@ fun ViewerModeScreen(
     var hasSymmetricNatError by remember { mutableStateOf(false) }
     var nightModeSetting by remember { mutableStateOf(securityRepo.getNightModeSetting()) }
     var isCameraNightActive by remember { mutableStateOf(false) }
+    var isRemoteCameraEnabled by remember { mutableStateOf(false) }
+    var isRemoteFrontCamera by remember { mutableStateOf(false) }
+    var isRemoteLowDataMode by remember { mutableStateOf(false) }
 
     val activity = context as? Activity
     val prefs = remember { context.getSharedPreferences("cammonitor_ui_prefs", Context.MODE_PRIVATE) }
@@ -540,6 +543,9 @@ fun ViewerModeScreen(
                     isTorchActive = cmd.enabled
                     AppLogger.i("ViewerMode", "Received TorchReport from camera: enabled=${cmd.enabled}")
                 }
+                is ControlCommand.CameraStateReport -> isRemoteCameraEnabled = cmd.enabled
+                is ControlCommand.CameraFacingReport -> isRemoteFrontCamera = cmd.isFront
+                is ControlCommand.LowDataModeReport -> isRemoteLowDataMode = cmd.enabled
                 else -> {}
             }
         }
@@ -918,6 +924,47 @@ fun ViewerModeScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Remote camera controls use the existing paired WebRTC DataChannel.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isRemoteCameraEnabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable(enabled = isLive && targetCamera != null) {
+                            val next = !isRemoteCameraEnabled
+                            targetCamera?.let { cam ->
+                                if (webRtcManager.sendDataChannelCommand(cam.deviceId, ControlCommand.SetCameraEnabled(next))) isRemoteCameraEnabled = next
+                            }
+                        }
+                    ) {
+                        Text(if (isRemoteCameraEnabled) "Kamerayı kapat" else "Kamerayı aç", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable(enabled = isLive && targetCamera != null) {
+                            targetCamera?.let { cam -> webRtcManager.sendDataChannelCommand(cam.deviceId, ControlCommand.SwitchCamera) }
+                        }
+                    ) {
+                        Text(if (isRemoteFrontCamera) "Ön kamera" else "Arka kamera", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isRemoteLowDataMode) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable(enabled = isLive && targetCamera != null) {
+                            val next = !isRemoteLowDataMode
+                            targetCamera?.let { cam ->
+                                if (webRtcManager.sendDataChannelCommand(cam.deviceId, ControlCommand.SetLowDataMode(next))) isRemoteLowDataMode = next
+                            }
+                        }
+                    ) {
+                        Text(if (isRemoteLowDataMode) "Düşük veri: Açık" else "Düşük veri", modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp), style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
