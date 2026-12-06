@@ -801,9 +801,28 @@ class CameraMonitorService : Service() {
                 app.webRtcManager.broadcastDataChannelCommand(
                     ControlCommand.TorchReport(app.torchManager.isTorchOn.value)
                 )
+                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.CameraStateReport(isCameraEnabled))
+                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.CameraFacingReport(app.webRtcManager.isFrontCameraSelected))
+                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.LowDataModeReport(app.webRtcManager.isLowDataModeEnabled))
             }
             is ControlCommand.FpsReport -> {
                 // Not handled by sender
+            }
+            is ControlCommand.SetCameraEnabled -> {
+                setCameraEnabled(cmd.enabled)
+                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.CameraStateReport(isCameraEnabled))
+            }
+            is ControlCommand.SwitchCamera -> {
+                val switched = app.webRtcManager.switchCamera()
+                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.CameraFacingReport(app.webRtcManager.isFrontCameraSelected))
+                AppLogger.i(tag, "Viewer requested camera switch (success=" + switched + ")")
+            }
+            is ControlCommand.SetLowDataMode -> {
+                app.webRtcManager.setLowDataMode(cmd.enabled)
+                app.webRtcManager.broadcastDataChannelCommand(ControlCommand.LowDataModeReport(app.webRtcManager.isLowDataModeEnabled))
+            }
+            is ControlCommand.CameraStateReport, is ControlCommand.CameraFacingReport, is ControlCommand.LowDataModeReport -> {
+                // Reports are consumed by the viewer UI, not by the sender service.
             }
         }
     }
