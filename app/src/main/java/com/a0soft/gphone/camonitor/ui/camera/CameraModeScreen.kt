@@ -391,7 +391,7 @@ fun CameraModeScreen(
             ) {
                 Text("Kamera kapalı", color = Color.White, style = MaterialTheme.typography.headlineMedium)
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Görüntü aktarımı başlamıyor. Açmak için kamera düğmesine bas.", color = Color.LightGray)
+                Text("Mikrofon hazır; uzaktan dinleme için bağlantı bekleniyor. Görüntü aktarımı başlamaz.", color = Color.LightGray)
             }
         }
 
