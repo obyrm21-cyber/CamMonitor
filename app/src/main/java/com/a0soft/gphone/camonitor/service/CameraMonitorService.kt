@@ -145,6 +145,22 @@ class CameraMonitorService : Service() {
         get() = CamMonitorApp.instance.webRtcManager.isPttReceiving
 
     private var isStreamingActive = false
+    @Volatile private var isCameraEnabledByUser = false
+
+    fun setCameraEnabled(enabled: Boolean) {
+        isCameraEnabledByUser = enabled
+        val manager = CamMonitorApp.instance.webRtcManager
+        if (enabled) {
+            manager.startCameraCapture(startSensor = true)
+            updateNotification(getString(R.string.notification_streaming_live))
+        } else {
+            manager.stopCameraSensorOnly()
+            updateNotification(getString(R.string.notification_waiting_for_viewers))
+        }
+        AppLogger.i(tag, "Camera enabled by user: $enabled")
+    }
+
+    val isCameraEnabled: Boolean get() = isCameraEnabledByUser
     private var signalingJob: Job? = null
     private var signalingClientJob: Job? = null
     private var dataChannelJob: Job? = null
@@ -319,7 +335,7 @@ class CameraMonitorService : Service() {
                 AppLogger.i(tag, "startStreaming called while in PAUSED_INACTIVITY; remaining in standby")
             } else {
                 AppLogger.i(tag, "startStreaming called but streaming is already active; ensuring camera capture is running")
-                app.webRtcManager.startCameraCapture()
+                app.webRtcManager.startCameraCapture(startSensor = isCameraEnabledByUser)
             }
             return
         }
@@ -335,7 +351,7 @@ class CameraMonitorService : Service() {
             }
         }
 
-        app.webRtcManager.startCameraCapture()
+        app.webRtcManager.startCameraCapture(startSensor = isCameraEnabledByUser)
 
         // Start listening to signaling
         signalingJob?.cancel()
@@ -407,6 +423,10 @@ class CameraMonitorService : Service() {
      * so a user who walks back in always gets a fresh set of attempts.
      */
     private fun scheduleCameraRecovery(app: CamMonitorApp) {
+        if (!isCameraEnabledByUser) {
+            AppLogger.i(tag, "Camera recovery skipped because camera is disabled by user")
+            return
+        }
         if (cameraRecoveryJob?.isActive == true) {
             AppLogger.i(tag, "Camera recovery already scheduled; ignoring duplicate request")
             return
@@ -424,7 +444,7 @@ class CameraMonitorService : Service() {
             if (_streamingState.value == CameraStreamingState.STREAMING ||
                 _streamingState.value == CameraStreamingState.WAITING_FOR_VIEWERS
             ) {
-                app.webRtcManager.startCameraCapture()
+                app.webRtcManager.startCameraCapture(startSensor = isCameraEnabledByUser)
             } else {
                 AppLogger.i(tag, "Camera recovery skipped: service state is ${_streamingState.value}")
             }
@@ -486,7 +506,7 @@ class CameraMonitorService : Service() {
     fun resumeStreamingFromPause() {
         AppLogger.i(tag, "Resuming camera streaming from pause state")
         resetCameraRecovery()
-        CamMonitorApp.instance.webRtcManager.startCameraCapture()
+        CamMonitorApp.instance.webRtcManager.startCameraCapture(startSensor = isCameraEnabledByUser)
         _streamingState.value = CameraStreamingState.WAITING_FOR_VIEWERS
         startInactivityTimer()
     }
@@ -589,7 +609,7 @@ class CameraMonitorService : Service() {
             AppLogger.i(tag, "Camera was in PAUSED_INACTIVITY; resuming capture before responding to Offer")
             resumeStreamingFromPause()
         } else {
-            app.webRtcManager.startCameraCapture()
+            app.webRtcManager.startCameraCapture(startSensor = isCameraEnabledByUser)
             if (app.webRtcManager.activeViewersCount.value == 0) {
                 startInactivityTimer()
             }
