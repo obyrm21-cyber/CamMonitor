@@ -378,6 +378,12 @@ sealed class ControlCommand {
     data class SetNightMode(val mode: String) : ControlCommand()
     data class NightModeReport(val mode: String, val isNightActive: Boolean) : ControlCommand()
     data class FpsReport(val fps: Int) : ControlCommand()
+    data class SetCameraEnabled(val enabled: Boolean) : ControlCommand()
+    data class CameraStateReport(val enabled: Boolean) : ControlCommand()
+    object SwitchCamera : ControlCommand()
+    data class CameraFacingReport(val isFront: Boolean) : ControlCommand()
+    data class SetLowDataMode(val enabled: Boolean) : ControlCommand()
+    data class LowDataModeReport(val enabled: Boolean) : ControlCommand()
 
     fun toJson(): String {
         val json = JSONObject()
@@ -415,6 +421,12 @@ sealed class ControlCommand {
                 json.put("cmd", "FPS_REPORT")
                 json.put("fps", fps)
             }
+            is SetCameraEnabled -> { json.put("cmd", "SET_CAMERA_ENABLED"); json.put("enabled", enabled) }
+            is CameraStateReport -> { json.put("cmd", "CAMERA_STATE_REPORT"); json.put("enabled", enabled) }
+            is SwitchCamera -> json.put("cmd", "SWITCH_CAMERA")
+            is CameraFacingReport -> { json.put("cmd", "CAMERA_FACING_REPORT"); json.put("front", isFront) }
+            is SetLowDataMode -> { json.put("cmd", "SET_LOW_DATA_MODE"); json.put("enabled", enabled) }
+            is LowDataModeReport -> { json.put("cmd", "LOW_DATA_MODE_REPORT"); json.put("enabled", enabled) }
         }
         return json.toString()
     }
@@ -440,6 +452,12 @@ sealed class ControlCommand {
                         isNightActive = json.optBoolean("active", false)
                     )
                     "FPS_REPORT" -> FpsReport(fps = json.getInt("fps"))
+                    "SET_CAMERA_ENABLED" -> SetCameraEnabled(enabled = json.getBoolean("enabled"))
+                    "CAMERA_STATE_REPORT" -> CameraStateReport(enabled = json.getBoolean("enabled"))
+                    "SWITCH_CAMERA" -> SwitchCamera
+                    "CAMERA_FACING_REPORT" -> CameraFacingReport(isFront = json.getBoolean("front"))
+                    "SET_LOW_DATA_MODE" -> SetLowDataMode(enabled = json.getBoolean("enabled"))
+                    "LOW_DATA_MODE_REPORT" -> LowDataModeReport(enabled = json.getBoolean("enabled"))
                     else -> null
                 }
             } catch (_: Exception) {
