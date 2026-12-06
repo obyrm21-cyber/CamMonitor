@@ -267,7 +267,9 @@ class WebRtcManager(private val context: Context) {
             }
             onFpsDetermined = { fps ->
                 _streamFps.value = fps
-                videoSource?.adaptOutputFormat(width, height, fps)
+                val outputWidth = if (isLowDataMode) 640 else AppConfig.VIDEO_WIDTH
+                val outputHeight = if (isLowDataMode) 360 else AppConfig.VIDEO_HEIGHT
+                videoSource?.adaptOutputFormat(outputWidth, outputHeight, fps)
                 peerConnections.values.forEach { pc ->
                     configureVideoSenders(pc)
                 }
