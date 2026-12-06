@@ -320,7 +320,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.a0soft.gphone.camonitor"
+        applicationId = "com.a0soft.gphone.camonitor.next"
         minSdk = 28
         targetSdk = 37
         // Use 100200099 to avoid downgrade rejection on devices updated during test cycle
