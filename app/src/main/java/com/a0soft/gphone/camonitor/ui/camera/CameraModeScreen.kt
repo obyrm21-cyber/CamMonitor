@@ -70,6 +70,9 @@ fun CameraModeScreen(
     var service by remember { mutableStateOf<CameraMonitorService?>(null) }
     var streamingState by remember { mutableStateOf(CameraStreamingState.IDLE) }
     var isPttReceiving by remember { mutableStateOf(false) }
+    var isCameraEnabled by rememberSaveable { mutableStateOf(false) }
+    var isLowDataMode by rememberSaveable { mutableStateOf(false) }
+    var isFrontCamera by rememberSaveable { mutableStateOf(false) }
     val activeViewers by app.webRtcManager.activeViewersCount.collectAsState()
     var pairedViewersCount by remember { mutableIntStateOf(securityRepo.getPairedViewers().size) }
     val isTorchOn by app.torchManager.isTorchOn.collectAsState()
@@ -150,6 +153,7 @@ fun CameraModeScreen(
                 val localBinder = binder as? CameraMonitorService.LocalBinder
                 val s = localBinder?.getService()
                 service = s
+                isCameraEnabled = s?.isCameraEnabled ?: false
                 s?.startStreaming()
             }
             override fun onServiceDisconnected(name: ComponentName?) {
@@ -347,7 +351,7 @@ fun CameraModeScreen(
             (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
 
         // Local Camera Live Viewfinder
-        if (!isLocked && streamingState != CameraStreamingState.PAUSED_INACTIVITY) {
+        if (!isLocked && isCameraEnabled && streamingState != CameraStreamingState.PAUSED_INACTIVITY) {
             AndroidView(
                 factory = { ctx ->
                     SurfaceViewRenderer(ctx).apply {
@@ -379,7 +383,19 @@ fun CameraModeScreen(
             )
         }
 
-        if (!isLocked && streamingState == CameraStreamingState.PAUSED_INACTIVITY) {
+        if (!isLocked && !isCameraEnabled) {
+            Column(
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text("Kamera kapalı", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Görüntü aktarımı başlamıyor. Açmak için kamera düğmesine bas.", color = Color.LightGray)
+            }
+        }
+
+        if (!isLocked && isCameraEnabled && streamingState == CameraStreamingState.PAUSED_INACTIVITY) {
             // Standby View after 15s of 0 viewers
             CameraPausedStandbyView(
                 activeViewers = activeViewers,
@@ -572,6 +588,48 @@ fun CameraModeScreen(
                         Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(stringResource(R.string.dialog_rename_camera_title))
+                    }
+                }
+
+                // Explicit camera and bandwidth controls
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                val next = !isCameraEnabled
+                                service?.setCameraEnabled(next)
+                                isCameraEnabled = next
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isCameraEnabled) "Kamerayı kapat" else "Kamerayı aç")
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                if (app.webRtcManager.switchCamera()) {
+                                    isFrontCamera = !isFrontCamera
+                                }
+                            },
+                            enabled = true,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (isFrontCamera) "Ön kamera" else "Arka kamera")
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            isLowDataMode = !isLowDataMode
+                            app.webRtcManager.setLowDataMode(isLowDataMode)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (isLowDataMode) "Düşük veri modu: Açık (360p / 10 FPS)" else "Düşük veri modunu aç")
                     }
                 }
 
