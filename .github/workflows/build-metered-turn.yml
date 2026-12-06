@@ -1,0 +1,74 @@
+name: Build CamMonitor with Metered TURN
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: fix/metered-turn-relay
+
+      - name: Validate TURN credentials
+        shell: bash
+        env:
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
+        run: |
+          if [[ -z "$TURN_USERNAME" || -z "$TURN_CREDENTIAL" ]]; then
+            echo "Missing repository secrets METERED_TURN_USERNAME or METERED_TURN_CREDENTIAL."
+            exit 1
+          fi
+
+      - name: Create private local TURN config
+        shell: bash
+        env:
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          username = os.environ["TURN_USERNAME"]
+          credential = os.environ["TURN_CREDENTIAL"]
+          urls = [
+              "stun:stun.l.google.com:19302",
+              "stun:stun1.l.google.com:19302",
+              "stun:stun.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80?transport=tcp",
+              "turn:global.relay.metered.ca:443",
+              "turns:global.relay.metered.ca:443?transport=tcp"
+          ]
+          config = {"webrtc": {"iceServers": [
+              {"urls": url, "username": username, "credential": credential}
+              for url in urls
+          ]}}
+          with open("cammonitor.local.json", "w", encoding="utf-8") as f:
+              json.dump(config, f)
+          PY
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CamMonitor-Metered-TURN-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
