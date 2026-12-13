@@ -268,29 +268,30 @@ class WebRtcManager(private val context: Context) {
         }
     }
 
-    private fun createAudioSourceConstraints(): MediaConstraints {
+    private fun createAudioSourceConstraints(intercom: Boolean): MediaConstraints {
         val hardwareAecAvailable =
             JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()
         val hardwareNsAvailable =
             JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()
-        val policy = MatrixAudioProcessingPolicy.forHardwareSupport(
-            hardwareAecSupported = hardwareAecAvailable,
-            hardwareNsSupported = hardwareNsAvailable
-        )
+        val policy = if (intercom) {
+            MatrixAudioProcessingPolicy.intercom()
+        } else {
+            MatrixAudioProcessingPolicy.ambientMonitor()
+        }
         AppLogger.i(
             tag,
-            "Audio processing policy: hardwareAEC=$hardwareAecAvailable, hardwareNS=$hardwareNsAvailable, " +
-                "softwareAEC=${policy.useSoftwareAec}, softwareNS=${policy.useSoftwareNs}, softwareAGC=false"
+            "Audio processing profile=${if (intercom) "PTT_INTERCOM" else "AMBIENT_MONITOR"}, " +
+                "hardwareAEC=$hardwareAecAvailable, hardwareNS=$hardwareNsAvailable, " +
+                "requestedAEC=${policy.echoCancellation}, requestedNS=${policy.noiseSuppression}, softwareAGC=false"
         )
         return MediaConstraints().apply {
-            // Explicitly disable the software copy when the device's hardware effect is used.
             mandatory.add(
-                MediaConstraints.KeyValuePair("googEchoCancellation", policy.useSoftwareAec.toString())
+                MediaConstraints.KeyValuePair("googEchoCancellation", policy.echoCancellation.toString())
             )
-            mandatory.add(
-                MediaConstraints.KeyValuePair("googNoiseSuppression", policy.useSoftwareNs.toString())
-            )
-            // The inspected Alfred audio profile does not request WebRTC software AGC.
+            policy.noiseSuppression?.let { enabled ->
+                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", enabled.toString()))
+            }
+            // No googAutoGainControl constraint: Alfred's inspected path also omits it.
         }
     }
 
@@ -505,7 +506,7 @@ class WebRtcManager(private val context: Context) {
 
         // Setup audio
         if (localAudioTrack == null) {
-            val aSource = factory.createAudioSource(createAudioSourceConstraints())
+            val aSource = factory.createAudioSource(createAudioSourceConstraints(intercom = false))
             audioSource = aSource
             localAudioTrack = factory.createAudioTrack("CAM_AUDIO_TRACK", aSource).apply {
                 setEnabled(true)
@@ -946,7 +947,7 @@ class WebRtcManager(private val context: Context) {
         }
         if (viewerAudioTrack != null) return viewerAudioTrack
 
-        val aSource = factory.createAudioSource(createAudioSourceConstraints())
+        val aSource = factory.createAudioSource(createAudioSourceConstraints(intercom = true))
         viewerAudioSource = aSource
         val track = factory.createAudioTrack("VIEWER_PTT_AUDIO_TRACK", aSource).apply {
             setEnabled(false) // Initially muted until PTT is pressed
