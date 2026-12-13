@@ -1,4 +1,4 @@
-name: Sync CamMonitor 2.0.1 and build customized app
+name: Sync CamMonitor 2.0.2 and build customized app
 
 on:
   push:
@@ -22,13 +22,13 @@ jobs:
           ref: feature/cammonitor-201-autoupdate
           fetch-depth: 0
 
-      - name: Merge upstream 2.0.1 without discarding our camera controls
+      - name: Merge upstream 2.0.2 without discarding our camera controls
         shell: bash
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/samlu/CamMonitor.git
-          git fetch upstream refs/tags/2.0.1
+          git fetch upstream refs/tags/2.0.2
           git merge --no-commit --no-ff -X ours FETCH_HEAD || {
             echo "Merge stopped. Refusing to build a partially merged source tree."
             git merge --abort || true
@@ -49,7 +49,7 @@ jobs:
           PY
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m "Merge upstream CamMonitor 2.0.1 and prepare custom 2.0.2"
+            git commit -m "Merge upstream CamMonitor 2.0.2 and prepare custom 2.0.2"
           fi
 
       - name: Require Metered TURN credentials
@@ -130,8 +130,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Run unit tests
-        run: gradle --no-daemon testDebugUnitTest
+      - name: Run Android and Web Viewer tests
+        run: |
+          gradle --no-daemon testDebugUnitTest
+          node scripts/sync-web-config.mjs --check
+          node --test docs/viewer/test/*.test.js
 
       - name: Push verified upstream merge to our feature branch
         run: git push origin HEAD:feature/cammonitor-201-autoupdate
