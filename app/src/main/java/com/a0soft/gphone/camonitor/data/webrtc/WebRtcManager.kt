@@ -994,6 +994,9 @@ class WebRtcManager(private val context: Context) {
         }
         if (isStart) {
             com.a0soft.gphone.camonitor.ui.common.AudioRoutingManager.routeToSpeaker(context)
+        } else if (activePttPeers.isEmpty()) {
+            // Restore the previous route and voice-call volume after the final talkback sender stops.
+            com.a0soft.gphone.camonitor.ui.common.AudioRoutingManager.restoreNormalMode(context)
         }
         AppLogger.i(tag, "onPttCommand: peerId=$peerId, isStart=$isStart, activePttCount=${activePttPeers.size}, trackId=${track?.id()}")
     }
