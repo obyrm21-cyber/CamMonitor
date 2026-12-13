@@ -1,6 +1,9 @@
 package com.a0soft.gphone.camonitor.data.webrtc
 
 import android.content.Context
+import android.media.AudioFormat
+import android.media.MediaRecorder
+import android.os.Build
 import com.a0soft.gphone.camonitor.config.AppConfig
 import com.a0soft.gphone.camonitor.data.model.ControlCommand
 import com.a0soft.gphone.camonitor.data.security.ProtocolV2
@@ -12,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.webrtc.*
+import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -86,6 +90,8 @@ class WebRtcManager(private val context: Context) {
     val eglBase: EglBase = EglBase.create()
     var peerConnectionFactory: PeerConnectionFactory? = null
         private set
+    private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private val audioCaptureMonitor = MatrixAudioCaptureMonitor()
 
     // Sender state (PA)
     private var videoSource: VideoSource? = null
@@ -188,6 +194,80 @@ class WebRtcManager(private val context: Context) {
         initPeerConnectionFactory()
     }
 
+    private fun createAudioDeviceModule(): JavaAudioDeviceModule {
+        val builder = JavaAudioDeviceModule.builder(context)
+            // Match the camera/intercom voice path explicitly instead of relying on library defaults.
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            .setAudioFormat(AudioFormat.ENCODING_PCM_16BIT)
+            .setUseStereoInput(false)
+            .setUseStereoOutput(false)
+            .setUseHardwareAcousticEchoCanceler(true)
+            .setUseHardwareNoiseSuppressor(true)
+            // Android 8+ low-latency mode affects AudioTrack playout, not microphone capture.
+            .setUseLowLatency(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            .setEnableVolumeLogger(false)
+            .setAudioRecordDataCallback(audioCaptureMonitor)
+            .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
+                override fun onWebRtcAudioRecordInitError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioRecord init error: $errorMessage")
+                }
+
+                override fun onWebRtcAudioRecordStartError(
+                    errorCode: JavaAudioDeviceModule.AudioRecordStartErrorCode,
+                    errorMessage: String
+                ) {
+                    AppLogger.e(tag, "AudioRecord start error: code=$errorCode, message=$errorMessage")
+                }
+
+                override fun onWebRtcAudioRecordError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioRecord runtime error: $errorMessage")
+                }
+            })
+            .setAudioTrackErrorCallback(object : JavaAudioDeviceModule.AudioTrackErrorCallback {
+                override fun onWebRtcAudioTrackInitError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioTrack init error: $errorMessage")
+                }
+
+                override fun onWebRtcAudioTrackStartError(
+                    errorCode: JavaAudioDeviceModule.AudioTrackStartErrorCode,
+                    errorMessage: String
+                ) {
+                    AppLogger.e(tag, "AudioTrack start error: code=$errorCode, message=$errorMessage")
+                }
+
+                override fun onWebRtcAudioTrackError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioTrack runtime error: $errorMessage")
+                }
+            })
+            .setAudioRecordStateCallback(object : JavaAudioDeviceModule.AudioRecordStateCallback {
+                override fun onWebRtcAudioRecordStart() {
+                    AppLogger.i(tag, "AudioRecord started")
+                }
+
+                override fun onWebRtcAudioRecordStop() {
+                    AppLogger.i(tag, "AudioRecord stopped")
+                }
+            })
+            .setAudioTrackStateCallback(object : JavaAudioDeviceModule.AudioTrackStateCallback {
+                override fun onWebRtcAudioTrackStart() {
+                    AppLogger.i(tag, "AudioTrack playback started")
+                }
+
+                override fun onWebRtcAudioTrackStop() {
+                    AppLogger.i(tag, "AudioTrack playback stopped")
+                }
+            })
+
+        return builder.createAudioDeviceModule().also { module ->
+            AppLogger.i(
+                tag,
+                "AudioDeviceModule ready: hardwareAec=${module.isBuiltInAcousticEchoCancelerSupported()}, " +
+                    "hardwareNs=${module.isBuiltInNoiseSuppressorSupported()}, input=mono/PCM16, " +
+                    "outputLowLatency=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.O}"
+            )
+        }
+    }
+
     private fun initPeerConnectionFactory() {
         val options = PeerConnectionFactory.InitializationOptions.builder(context)
             .setEnableInternalTracer(false)
@@ -196,14 +276,20 @@ class WebRtcManager(private val context: Context) {
 
         val encoderFactory = DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true)
         val decoderFactory = DefaultVideoDecoderFactory(eglBase.eglBaseContext)
-
-        peerConnectionFactory = PeerConnectionFactory.builder()
-            .setVideoEncoderFactory(encoderFactory)
-            .setVideoDecoderFactory(decoderFactory)
-            .setOptions(PeerConnectionFactory.Options())
-            .createPeerConnectionFactory()
-
-        AppLogger.i(tag, "WebRTC PeerConnectionFactory initialized")
+        val adm = createAudioDeviceModule()
+        try {
+            peerConnectionFactory = PeerConnectionFactory.builder()
+                .setAudioDeviceModule(adm)
+                .setVideoEncoderFactory(encoderFactory)
+                .setVideoDecoderFactory(decoderFactory)
+                .setOptions(PeerConnectionFactory.Options())
+                .createPeerConnectionFactory()
+            audioDeviceModule = adm
+            AppLogger.i(tag, "WebRTC PeerConnectionFactory initialized with explicit Matrix AudioDeviceModule")
+        } catch (error: Throwable) {
+            adm.release()
+            throw error
+        }
     }
 
     // ----------------------------------------------------
@@ -1003,6 +1089,16 @@ class WebRtcManager(private val context: Context) {
                                 "RTC_AUDIO_STATS peer=$peerId direction=$direction packets=$packets lost=$lost bytes=$bytes jitterMs=$jitterText jitterBufferDelay=$bufferDelay jitterBufferEmitted=$bufferEmitted concealedSamples=$concealed"
                             )
                         }
+                    val capture = audioCaptureMonitor.snapshot()
+                    val rmsDbfs = capture.rmsDbfsTenths / 10.0
+                    val peakDbfs = capture.peakDbfsTenths / 10.0
+                    AppLogger.d(
+                        tag,
+                        "RTC_AUDIO_CAPTURE peer=$peerId frames=${capture.frames} samples=${capture.samples} " +
+                            "sampleRate=${capture.sampleRate} channels=${capture.channels} encoding=${capture.encoding} " +
+                            "rmsDbfs=${String.format(Locale.US, "%.1f", rmsDbfs)} " +
+                            "peakDbfs=${String.format(Locale.US, "%.1f", peakDbfs)} ageMs=${capture.ageMs}"
+                    )
                 }
             } catch (e: Throwable) {
                 AppLogger.w(tag, "Audio stats collection failed for $peerId: ${e.message}")
@@ -1070,6 +1166,22 @@ class WebRtcManager(private val context: Context) {
         }
         updateActiveViewersCount()
         AppLogger.i(tag, "Closed WebRTC connection with $peerId")
+    }
+
+    /**
+     * Final process-level shutdown. Normal screen/service teardown must use closeAll() so
+     * the singleton factory can be reused when the next camera/viewer session starts.
+     */
+    fun release() {
+        closeAll()
+        rtcStatsExecutor.shutdownNow()
+        val factory = peerConnectionFactory
+        peerConnectionFactory = null
+        runCatching { factory?.dispose() }
+        runCatching { audioDeviceModule?.release() }
+        audioDeviceModule = null
+        runCatching { eglBase.release() }
+        AppLogger.i(tag, "WebRTC factory and Matrix AudioDeviceModule released")
     }
 
     fun closeAll() {
