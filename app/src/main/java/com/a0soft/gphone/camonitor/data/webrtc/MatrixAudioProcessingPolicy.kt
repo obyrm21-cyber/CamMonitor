@@ -1,21 +1,21 @@
 package com.a0soft.gphone.camonitor.data.webrtc
 
 /**
- * Keeps ambient surveillance audio faithful to Alfred's inspected capture profile while
- * retaining echo/noise processing for the two-way intercom microphone.
- *
- * Hardware AEC/NS are enabled at the AudioDeviceModule. WebRTC automatically disables the
- * matching software processor when the Android hardware effect is successfully activated.
+ * Processing is selected for the microphone that is physically near the loudspeaker.
+ * The camera endpoint plays received PTT audio through its speaker while its ambient
+ * microphone remains active, so echo cancellation must stay enabled on that capture path.
+ * Noise suppression is kept off for ambient monitoring to preserve room sounds and enabled
+ * for the viewer's PTT microphone to make speech clearer.
  */
 internal data class MatrixAudioProcessingPolicy(
     val echoCancellation: Boolean,
-    val noiseSuppression: Boolean?,
+    val noiseSuppression: Boolean,
     val automaticGainControl: Boolean = false
 ) {
     companion object {
         fun ambientMonitor() = MatrixAudioProcessingPolicy(
-            echoCancellation = false,
-            noiseSuppression = null,
+            echoCancellation = true,
+            noiseSuppression = false,
             automaticGainControl = false
         )
 
