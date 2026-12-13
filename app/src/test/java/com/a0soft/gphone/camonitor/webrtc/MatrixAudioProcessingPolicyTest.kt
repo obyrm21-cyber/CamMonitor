@@ -1,6 +1,7 @@
 package com.a0soft.gphone.camonitor.webrtc
 
 import com.a0soft.gphone.camonitor.data.webrtc.MatrixAudioProcessingPolicy
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,33 +9,20 @@ import org.junit.Test
 class MatrixAudioProcessingPolicyTest {
 
     @Test
-    fun hardwareEffectsAvoidDuplicateSoftwareProcessing() {
-        val policy = MatrixAudioProcessingPolicy.forHardwareSupport(
-            hardwareAecSupported = true,
-            hardwareNsSupported = true
-        )
+    fun ambientMonitorMatchesAlfredAudioCaptureProfile() {
+        val policy = MatrixAudioProcessingPolicy.ambientMonitor()
 
-        assertFalse(policy.useSoftwareAec)
-        assertFalse(policy.useSoftwareNs)
-        assertFalse(policy.useSoftwareAgc)
+        assertFalse(policy.echoCancellation)
+        assertEquals(null, policy.noiseSuppression)
+        assertFalse(policy.automaticGainControl)
     }
 
     @Test
-    fun missingHardwareEffectsEnableOnlyRequiredSoftwareFallbacks() {
-        val policy = MatrixAudioProcessingPolicy.forHardwareSupport(
-            hardwareAecSupported = false,
-            hardwareNsSupported = true
-        )
-        assertTrue(policy.useSoftwareAec)
-        assertFalse(policy.useSoftwareNs)
-        assertFalse(policy.useSoftwareAgc)
+    fun intercomKeepsEchoAndNoiseProcessingWithoutForcingAgc() {
+        val policy = MatrixAudioProcessingPolicy.intercom()
 
-        val noHardwareEffects = MatrixAudioProcessingPolicy.forHardwareSupport(
-            hardwareAecSupported = false,
-            hardwareNsSupported = false
-        )
-        assertTrue(noHardwareEffects.useSoftwareAec)
-        assertTrue(noHardwareEffects.useSoftwareNs)
-        assertFalse(noHardwareEffects.useSoftwareAgc)
+        assertTrue(policy.echoCancellation)
+        assertEquals(true, policy.noiseSuppression)
+        assertFalse(policy.automaticGainControl)
     }
 }
