@@ -476,11 +476,21 @@ class WebRtcManager(private val context: Context) {
 
         // Setup audio
         if (localAudioTrack == null) {
+            val hardwareNoiseSuppressionAvailable =
+                audioDeviceModule?.isBuiltInNoiseSuppressorSupported() == true
             val audioConstraints = MediaConstraints().apply {
+                // Retain WebRTC echo cancellation. Avoid forcing AGC + a second software NS
+                // pass when Android already supplies hardware noise suppression.
                 mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-                mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
-                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
+                if (!hardwareNoiseSuppressionAvailable) {
+                    mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
+                }
             }
+            AppLogger.i(
+                tag,
+                "Audio processing policy: hardwareNS=$hardwareNoiseSuppressionAvailable, " +
+                    "softwareNSFallback=${!hardwareNoiseSuppressionAvailable}, softwareAGC=false"
+            )
             val aSource = factory.createAudioSource(audioConstraints)
             audioSource = aSource
             localAudioTrack = factory.createAudioTrack("CAM_AUDIO_TRACK", aSource).apply {
