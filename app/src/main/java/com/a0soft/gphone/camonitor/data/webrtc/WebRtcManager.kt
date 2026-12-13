@@ -1,6 +1,9 @@
 package com.a0soft.gphone.camonitor.data.webrtc
 
 import android.content.Context
+import android.media.AudioFormat
+import android.media.MediaRecorder
+import android.os.Build
 import com.a0soft.gphone.camonitor.config.AppConfig
 import com.a0soft.gphone.camonitor.data.model.ControlCommand
 import com.a0soft.gphone.camonitor.data.security.ProtocolV2
@@ -12,7 +15,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.webrtc.*
+import org.webrtc.audio.JavaAudioDeviceModule
 import java.nio.ByteBuffer
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 data class PeerConnectionStateEvent(
     val peerId: String?,
@@ -81,6 +90,8 @@ class WebRtcManager(private val context: Context) {
     val eglBase: EglBase = EglBase.create()
     var peerConnectionFactory: PeerConnectionFactory? = null
         private set
+    private var audioDeviceModule: JavaAudioDeviceModule? = null
+    private val audioCaptureMonitor = MatrixAudioCaptureMonitor()
 
     // Sender state (PA)
     private var videoSource: VideoSource? = null
@@ -94,6 +105,11 @@ class WebRtcManager(private val context: Context) {
 
     // Active PeerConnections mapped by peerId (max 2 for PA)
     private val peerConnections = java.util.concurrent.ConcurrentHashMap<String, PeerConnection>()
+    // Lightweight per-peer WebRTC diagnostics; used to distinguish network loss/jitter from mic capture issues.
+    private val rtcStatsExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "MatrixRtcAudioStats").apply { isDaemon = true }
+    }
+    private val rtcStatsTasks = ConcurrentHashMap<String, ScheduledFuture<*>>()
     private val peerConnectionStates = java.util.concurrent.ConcurrentHashMap<String, PeerConnection.PeerConnectionState>()
     private val peerConnectionGenerations = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val dataChannels = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<DataChannel>>()
@@ -178,22 +194,134 @@ class WebRtcManager(private val context: Context) {
         initPeerConnectionFactory()
     }
 
+    private fun createAudioDeviceModule(): JavaAudioDeviceModule {
+        val builder = JavaAudioDeviceModule.builder(context)
+            // Match the camera/intercom voice path explicitly instead of relying on library defaults.
+            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            .setAudioFormat(AudioFormat.ENCODING_PCM_16BIT)
+            .setUseStereoInput(false)
+            .setUseStereoOutput(false)
+            .setUseHardwareAcousticEchoCanceler(true)
+            .setUseHardwareNoiseSuppressor(false)
+            // Android 8+ low-latency mode affects AudioTrack playout, not microphone capture.
+            .setUseLowLatency(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            .setEnableVolumeLogger(false)
+            .setAudioRecordDataCallback(audioCaptureMonitor)
+            .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
+                override fun onWebRtcAudioRecordInitError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioRecord init error: $errorMessage")
+                }
+
+                override fun onWebRtcAudioRecordStartError(
+                    errorCode: JavaAudioDeviceModule.AudioRecordStartErrorCode,
+                    errorMessage: String
+                ) {
+                    AppLogger.e(tag, "AudioRecord start error: code=$errorCode, message=$errorMessage")
+                }
+
+                override fun onWebRtcAudioRecordError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioRecord runtime error: $errorMessage")
+                }
+            })
+            .setAudioTrackErrorCallback(object : JavaAudioDeviceModule.AudioTrackErrorCallback {
+                override fun onWebRtcAudioTrackInitError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioTrack init error: $errorMessage")
+                }
+
+                override fun onWebRtcAudioTrackStartError(
+                    errorCode: JavaAudioDeviceModule.AudioTrackStartErrorCode,
+                    errorMessage: String
+                ) {
+                    AppLogger.e(tag, "AudioTrack start error: code=$errorCode, message=$errorMessage")
+                }
+
+                override fun onWebRtcAudioTrackError(errorMessage: String) {
+                    AppLogger.e(tag, "AudioTrack runtime error: $errorMessage")
+                }
+            })
+            .setAudioRecordStateCallback(object : JavaAudioDeviceModule.AudioRecordStateCallback {
+                override fun onWebRtcAudioRecordStart() {
+                    AppLogger.i(tag, "AudioRecord started")
+                }
+
+                override fun onWebRtcAudioRecordStop() {
+                    AppLogger.i(tag, "AudioRecord stopped")
+                }
+            })
+            .setAudioTrackStateCallback(object : JavaAudioDeviceModule.AudioTrackStateCallback {
+                override fun onWebRtcAudioTrackStart() {
+                    AppLogger.i(tag, "AudioTrack playback started")
+                }
+
+                override fun onWebRtcAudioTrackStop() {
+                    AppLogger.i(tag, "AudioTrack playback stopped")
+                }
+            })
+
+        return builder.createAudioDeviceModule().also { module ->
+            AppLogger.i(
+                tag,
+                "AudioDeviceModule ready: hardwareAecSupported=${JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()}, " +
+                    "hardwareNsSupported=${JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()}, hardwareNsEnabled=false, input=mono/PCM16, " +
+                    "outputLowLatency=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.O}"
+            )
+        }
+    }
+
+    private fun createAudioSourceConstraints(intercom: Boolean): MediaConstraints {
+        val hardwareAecAvailable =
+            JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()
+        val hardwareNsAvailable =
+            JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()
+        val policy = if (intercom) {
+            MatrixAudioProcessingPolicy.intercom()
+        } else {
+            MatrixAudioProcessingPolicy.ambientMonitor()
+        }
+        AppLogger.i(
+            tag,
+            "Audio processing profile=${if (intercom) "PTT_INTERCOM" else "AMBIENT_MONITOR"}, " +
+                "hardwareAECAvailable=$hardwareAecAvailable, hardwareNSAvailable=$hardwareNsAvailable, hardwareNSRequested=false, " +
+                "requestedAEC=${policy.echoCancellation}, requestedNS=${policy.noiseSuppression}, softwareAGC=false"
+        )
+        return MediaConstraints().apply {
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googEchoCancellation", policy.echoCancellation.toString())
+            )
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googNoiseSuppression", policy.noiseSuppression.toString())
+            )
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googAutoGainControl", policy.automaticGainControl.toString())
+            )
+        }
+    }
+
     private fun initPeerConnectionFactory() {
         val options = PeerConnectionFactory.InitializationOptions.builder(context)
+            // On Android this field trial disables fixed AGC and can reduce unnecessary resampling.
+            .setFieldTrials("WebRTC-Audio-MinimizeResamplingOnMobile/Enabled/")
             .setEnableInternalTracer(false)
             .createInitializationOptions()
+        AppLogger.i(tag, "Enabled WebRTC mobile audio resampling optimization")
         PeerConnectionFactory.initialize(options)
 
         val encoderFactory = DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true)
         val decoderFactory = DefaultVideoDecoderFactory(eglBase.eglBaseContext)
-
-        peerConnectionFactory = PeerConnectionFactory.builder()
-            .setVideoEncoderFactory(encoderFactory)
-            .setVideoDecoderFactory(decoderFactory)
-            .setOptions(PeerConnectionFactory.Options())
-            .createPeerConnectionFactory()
-
-        AppLogger.i(tag, "WebRTC PeerConnectionFactory initialized")
+        val adm = createAudioDeviceModule()
+        try {
+            peerConnectionFactory = PeerConnectionFactory.builder()
+                .setAudioDeviceModule(adm)
+                .setVideoEncoderFactory(encoderFactory)
+                .setVideoDecoderFactory(decoderFactory)
+                .setOptions(PeerConnectionFactory.Options())
+                .createPeerConnectionFactory()
+            audioDeviceModule = adm
+            AppLogger.i(tag, "WebRTC PeerConnectionFactory initialized with explicit Matrix AudioDeviceModule")
+        } catch (error: Throwable) {
+            adm.release()
+            throw error
+        }
     }
 
     // ----------------------------------------------------
@@ -380,12 +508,7 @@ class WebRtcManager(private val context: Context) {
 
         // Setup audio
         if (localAudioTrack == null) {
-            val audioConstraints = MediaConstraints().apply {
-                mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-                mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
-                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
-            }
-            val aSource = factory.createAudioSource(audioConstraints)
+            val aSource = factory.createAudioSource(createAudioSourceConstraints(intercom = false))
             audioSource = aSource
             localAudioTrack = factory.createAudioTrack("CAM_AUDIO_TRACK", aSource).apply {
                 setEnabled(true)
@@ -549,6 +672,14 @@ class WebRtcManager(private val context: Context) {
                 peerConnectionStates[peerId] = newState
                 _connectionState.value = newState
                 _peerConnectionState.value = PeerConnectionStateEvent(peerId, pcGen, newState)
+                if (newState == PeerConnection.PeerConnectionState.CONNECTED) {
+                    startAudioStatsMonitoring(peerId, pcGen)
+                } else if (newState == PeerConnection.PeerConnectionState.DISCONNECTED ||
+                    newState == PeerConnection.PeerConnectionState.FAILED ||
+                    newState == PeerConnection.PeerConnectionState.CLOSED
+                ) {
+                    stopAudioStatsMonitoring(peerId)
+                }
                 if (newState == PeerConnection.PeerConnectionState.DISCONNECTED ||
                     newState == PeerConnection.PeerConnectionState.FAILED ||
                     newState == PeerConnection.PeerConnectionState.CLOSED
@@ -818,12 +949,7 @@ class WebRtcManager(private val context: Context) {
         }
         if (viewerAudioTrack != null) return viewerAudioTrack
 
-        val audioConstraints = MediaConstraints().apply {
-            mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-            mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
-            mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
-        }
-        val aSource = factory.createAudioSource(audioConstraints)
+        val aSource = factory.createAudioSource(createAudioSourceConstraints(intercom = true))
         viewerAudioSource = aSource
         val track = factory.createAudioTrack("VIEWER_PTT_AUDIO_TRACK", aSource).apply {
             setEnabled(false) // Initially muted until PTT is pressed
@@ -868,6 +994,9 @@ class WebRtcManager(private val context: Context) {
         }
         if (isStart) {
             com.a0soft.gphone.camonitor.ui.common.AudioRoutingManager.routeToSpeaker(context)
+        } else if (activePttPeers.isEmpty()) {
+            // Restore the previous route and voice-call volume after the final talkback sender stops.
+            com.a0soft.gphone.camonitor.ui.common.AudioRoutingManager.restoreNormalMode(context)
         }
         AppLogger.i(tag, "onPttCommand: peerId=$peerId, isStart=$isStart, activePttCount=${activePttPeers.size}, trackId=${track?.id()}")
     }
@@ -946,6 +1075,67 @@ class WebRtcManager(private val context: Context) {
         }
     }
 
+    /**
+     * Samples WebRTC audio RTP statistics while a peer is connected.
+     * This is diagnostic only: it does not change jitter-buffer or codec behavior.
+     */
+    private fun startAudioStatsMonitoring(peerId: String, generation: Long) {
+        stopAudioStatsMonitoring(peerId)
+        val task = rtcStatsExecutor.scheduleWithFixedDelay({
+            val pc = peerConnections[peerId]
+            if (peerConnectionGenerations[peerId] != generation || pc == null) {
+                stopAudioStatsMonitoring(peerId)
+                return@scheduleWithFixedDelay
+            }
+            try {
+                pc.getStats { report ->
+                    if (peerConnectionGenerations[peerId] != generation || peerConnections[peerId] !== pc) {
+                        return@getStats
+                    }
+                    report.statsMap.values
+                        .filter { it.type == "inbound-rtp" || it.type == "outbound-rtp" }
+                        .filter {
+                            val mediaKind = it.members["kind"] ?: it.members["mediaType"]
+                            mediaKind?.toString()?.equals("audio", ignoreCase = true) == true
+                        }
+                        .forEach { stat ->
+                            val m = stat.members
+                            val direction = stat.type.removeSuffix("-rtp")
+                            val packets = m["packetsReceived"] ?: m["packetsSent"] ?: "-"
+                            val lost = m["packetsLost"] ?: "-"
+                            val bytes = m["bytesReceived"] ?: m["bytesSent"] ?: "-"
+                            val jitterMs = (m["jitter"] as? Number)?.toDouble()?.times(1000.0)
+                            val jitterText = jitterMs?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
+                            val bufferDelay = m["jitterBufferDelay"] ?: "-"
+                            val bufferEmitted = m["jitterBufferEmittedCount"] ?: "-"
+                            val concealed = m["concealedSamples"] ?: "-"
+                            AppLogger.d(
+                                tag,
+                                "RTC_AUDIO_STATS peer=$peerId direction=$direction packets=$packets lost=$lost bytes=$bytes jitterMs=$jitterText jitterBufferDelay=$bufferDelay jitterBufferEmitted=$bufferEmitted concealedSamples=$concealed"
+                            )
+                        }
+                    val capture = audioCaptureMonitor.snapshot()
+                    val rmsDbfs = capture.rmsDbfsTenths / 10.0
+                    val peakDbfs = capture.peakDbfsTenths / 10.0
+                    AppLogger.d(
+                        tag,
+                        "RTC_AUDIO_CAPTURE peer=$peerId frames=${capture.frames} samples=${capture.samples} " +
+                            "sampleRate=${capture.sampleRate} channels=${capture.channels} encoding=${capture.encoding} " +
+                            "rmsDbfs=${String.format(Locale.US, "%.1f", rmsDbfs)} " +
+                            "peakDbfs=${String.format(Locale.US, "%.1f", peakDbfs)} ageMs=${capture.ageMs}"
+                    )
+                }
+            } catch (e: Throwable) {
+                AppLogger.w(tag, "Audio stats collection failed for $peerId: ${e.message}")
+            }
+        }, 3, 10, TimeUnit.SECONDS)
+        rtcStatsTasks[peerId] = task
+    }
+
+    private fun stopAudioStatsMonitoring(peerId: String) {
+        rtcStatsTasks.remove(peerId)?.cancel(false)
+    }
+
     private fun updateActiveViewersCount() {
         val count = peerConnectionStates.values.count {
             it == PeerConnection.PeerConnectionState.CONNECTED
@@ -960,6 +1150,7 @@ class WebRtcManager(private val context: Context) {
     fun getPeerConnectionGeneration(peerId: String): Long = peerConnectionGenerations[peerId] ?: 0L
 
     fun closePeer(peerId: String, keepPendingCandidates: Boolean = false) {
+        stopAudioStatsMonitoring(peerId)
         peerConnectionGenerations.merge(peerId, 1L, Long::plus)
         peerConnectionStates.remove(peerId)
         remoteDescriptionSetPeers.remove(peerId)
@@ -1002,7 +1193,24 @@ class WebRtcManager(private val context: Context) {
         AppLogger.i(tag, "Closed WebRTC connection with $peerId")
     }
 
+    /**
+     * Final process-level shutdown. Normal screen/service teardown must use closeAll() so
+     * the singleton factory can be reused when the next camera/viewer session starts.
+     */
+    fun release() {
+        closeAll()
+        rtcStatsExecutor.shutdownNow()
+        val factory = peerConnectionFactory
+        peerConnectionFactory = null
+        runCatching { factory?.dispose() }
+        runCatching { audioDeviceModule?.release() }
+        audioDeviceModule = null
+        runCatching { eglBase.release() }
+        AppLogger.i(tag, "WebRTC factory and Matrix AudioDeviceModule released")
+    }
+
     fun closeAll() {
+        rtcStatsTasks.keys.toList().forEach(::stopAudioStatsMonitoring)
         peerConnections.keys.forEach { peerConnectionGenerations.merge(it, 1L, Long::plus) }
         peerConnectionStates.clear()
         _connectionState.value = PeerConnection.PeerConnectionState.NEW

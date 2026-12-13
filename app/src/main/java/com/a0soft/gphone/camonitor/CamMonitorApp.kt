@@ -81,4 +81,12 @@ class CamMonitorApp : Application() {
         super.onConfigurationChanged(newConfig)
         com.a0soft.gphone.camonitor.ui.common.LocaleHelper.applyCurrentLocale(this)
     }
+
+    override fun onTerminate() {
+        if (::webRtcManager.isInitialized) {
+            runCatching { webRtcManager.release() }
+                .onFailure { AppLogger.w("CamMonitorApp", "WebRTC shutdown cleanup failed: ${it.message}") }
+        }
+        super.onTerminate()
+    }
 }
