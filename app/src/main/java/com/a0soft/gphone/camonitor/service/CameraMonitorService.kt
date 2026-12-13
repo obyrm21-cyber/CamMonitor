@@ -112,6 +112,10 @@ internal class OfferDeduplicationTracker(
         sessions.remove(senderId)
     }
 
+    fun clearPeer(senderId: String, session: ActiveOfferSession) {
+        sessions.remove(senderId, session)
+    }
+
     fun clearAll() {
         sessions.clear()
     }
@@ -665,21 +669,26 @@ class CameraMonitorService : Service() {
             offerDedupTracker.recordLocalCandidate(senderId, offerSession, iceMsg)
             sendSignalingMessageToViewer(senderId, iceMsg)
         } ?: run {
-            offerDedupTracker.clearPeer(senderId)
+            offerDedupTracker.clearPeer(senderId, offerSession)
             AppLogger.e(tag, "Failed to create PeerConnection for $senderId")
             return
         }
 
         app.webRtcManager.createDataChannelForSender(senderId)
 
+        val pcGen = app.webRtcManager.getPeerConnectionGeneration(senderId)
         val offerDesc = SessionDescription(SessionDescription.Type.OFFER, sdpStr)
         AppLogger.i(tag, "Applying remote Offer to PeerConnection for $senderId...")
         pc.setRemoteDescription(object : SdpObserver {
             override fun onSetSuccess() {
+                if (app.webRtcManager.getPeerConnectionGeneration(senderId) != pcGen) {
+                    AppLogger.d(tag, "Ignoring stale setRemoteDescription.onSetSuccess for $senderId (gen=$pcGen)")
+                    return
+                }
                 try {
                     val elapsed = System.currentTimeMillis() - startTime
                     AppLogger.i(tag, "Remote Offer set successfully for $senderId (+${elapsed}ms). Draining buffered ICE candidates and creating Answer...")
-                    app.webRtcManager.drainRemoteIceCandidates(senderId)
+                    app.webRtcManager.drainRemoteIceCandidates(senderId, expectedGeneration = pcGen)
                     val constraints = MediaConstraints()
                     pc.createAnswer(object : SdpObserver {
                         override fun onCreateSuccess(answerDesc: SessionDescription) {
@@ -706,31 +715,31 @@ class CameraMonitorService : Service() {
                                     }
                                     override fun onCreateSuccess(desc: SessionDescription?) {}
                                     override fun onSetFailure(err: String?) {
-                                        offerDedupTracker.clearPeer(senderId)
+                                        offerDedupTracker.clearPeer(senderId, offerSession)
                                         AppLogger.e(tag, "Failed setting local answer for $senderId: $err")
                                     }
                                     override fun onCreateFailure(err: String?) {}
                                 }, answerDesc)
                             } catch (t: Throwable) {
-                                offerDedupTracker.clearPeer(senderId)
+                                offerDedupTracker.clearPeer(senderId, offerSession)
                                 AppLogger.e(tag, "Error in createAnswer.onCreateSuccess for $senderId", t)
                             }
                         }
                         override fun onSetSuccess() {}
                         override fun onCreateFailure(err: String?) {
-                            offerDedupTracker.clearPeer(senderId)
+                            offerDedupTracker.clearPeer(senderId, offerSession)
                             AppLogger.e(tag, "Failed creating answer for $senderId: $err")
                         }
                         override fun onSetFailure(err: String?) {}
                     }, constraints)
                 } catch (t: Throwable) {
-                    offerDedupTracker.clearPeer(senderId)
+                    offerDedupTracker.clearPeer(senderId, offerSession)
                     AppLogger.e(tag, "Error in setRemoteDescription.onSetSuccess for $senderId", t)
                 }
             }
             override fun onCreateSuccess(desc: SessionDescription?) {}
             override fun onSetFailure(err: String?) {
-                offerDedupTracker.clearPeer(senderId)
+                offerDedupTracker.clearPeer(senderId, offerSession)
                 AppLogger.e(tag, "Failed setting remote offer from $senderId: $err")
             }
             override fun onCreateFailure(err: String?) {}
