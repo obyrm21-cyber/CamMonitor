@@ -37,6 +37,37 @@ jobs:
           # Keep our tested updater implementation intact; upstream has overlapping
           # declarations that otherwise get duplicated by the automatic merge.
           git checkout HEAD -- app/src/main/java/com/a0soft/gphone/camonitor/data/update/ReleaseChecker.kt
+          # Reconcile overlapping upstream callbacks with Matrix's low-data camera path.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          webrtc = Path("app/src/main/java/com/a0soft/gphone/camonitor/data/webrtc/WebRtcManager.kt")
+          source = webrtc.read_text()
+          replacement = """onFpsDetermined = { fps ->
+                          _streamFps.value = fps
+                          val outputWidth = if (isLowDataMode) 640 else AppConfig.VIDEO_WIDTH
+                          val outputHeight = if (isLowDataMode) 360 else AppConfig.VIDEO_HEIGHT
+                          videoSource?.adaptOutputFormat(outputWidth, outputHeight, fps)
+                          peerConnections.values.forEach { pc ->
+                              configureVideoSenders(pc)
+                          }
+                          broadcastDataChannelCommand(ControlCommand.FpsReport(fps))
+                      }"""
+          source, count = re.subn(r'onFpsDetermined = \{.*?\n                      \}', replacement, source, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit("Could not reconcile Matrix FPS callback")
+          webrtc.write_text(source)
+
+          service = Path("app/src/main/java/com/a0soft/gphone/camonitor/service/CameraMonitorService.kt")
+          source = service.read_text()
+          duplicate = "app.webRtcManager.createDataChannelForSender(senderId)\n\n        val pcGen = app.webRtcManager.getPeerConnectionGeneration(senderId)"
+          source, count = source.replace(duplicate, "app.webRtcManager.createDataChannelForSender(senderId)", 1), source.count(duplicate)
+          if count > 1:
+              raise SystemExit("Unexpected duplicate peer-generation declarations")
+          if count == 1:
+              service.write_text(source)
+          PY
           python3 - <<'PY'
           from pathlib import Path
           p = Path("app/build.gradle.kts")
