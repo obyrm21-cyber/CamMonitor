@@ -202,7 +202,7 @@ class WebRtcManager(private val context: Context) {
             .setUseStereoInput(false)
             .setUseStereoOutput(false)
             .setUseHardwareAcousticEchoCanceler(true)
-            .setUseHardwareNoiseSuppressor(true)
+            .setUseHardwareNoiseSuppressor(false)
             // Android 8+ low-latency mode affects AudioTrack playout, not microphone capture.
             .setUseLowLatency(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
             .setEnableVolumeLogger(false)
@@ -261,8 +261,8 @@ class WebRtcManager(private val context: Context) {
         return builder.createAudioDeviceModule().also { module ->
             AppLogger.i(
                 tag,
-                "AudioDeviceModule ready: hardwareAec=${JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()}, " +
-                    "hardwareNs=${JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()}, input=mono/PCM16, " +
+                "AudioDeviceModule ready: hardwareAecSupported=${JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()}, " +
+                    "hardwareNsSupported=${JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()}, hardwareNsEnabled=false, input=mono/PCM16, " +
                     "outputLowLatency=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.O}"
             )
         }
@@ -288,10 +288,12 @@ class WebRtcManager(private val context: Context) {
             mandatory.add(
                 MediaConstraints.KeyValuePair("googEchoCancellation", policy.echoCancellation.toString())
             )
-            policy.noiseSuppression?.let { enabled ->
-                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", enabled.toString()))
-            }
-            // No googAutoGainControl constraint: Alfred's inspected path also omits it.
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googNoiseSuppression", policy.noiseSuppression.toString())
+            )
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googAutoGainControl", policy.automaticGainControl.toString())
+            )
         }
     }
 
