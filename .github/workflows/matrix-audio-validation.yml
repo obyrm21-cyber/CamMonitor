@@ -1,7 +1,7 @@
 name: Matrix audio engine validation
 
 concurrency:
-  group: matrix-audio-validation-${{ github.head_ref || github.ref }}
+  group: matrix-audio-validation-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 on:
@@ -13,6 +13,8 @@ on:
       - "gradle.properties"
       - "settings.gradle.kts"
       - "build.gradle.kts"
+      - "Specification.md"
+      - ".github/workflows/matrix-audio-validation.yml"
       - "Specification.md"
       - ".github/workflows/matrix-audio-validation.yml"
   pull_request:
