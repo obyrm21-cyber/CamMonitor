@@ -1,4 +1,4 @@
-name: Sync CamMonitor 2.0.2 and build customized app # Matrix validation retry
+name: Validate Matrix 2.0.7 against CamMonitor 2.0.2
 
 on:
   push:
@@ -6,83 +6,20 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: cammonitor-201-sync-${{ github.run_id }}
-  cancel-in-progress: false
+  group: matrix-207-validation
+  cancel-in-progress: true
 
 jobs:
-  sync-and-build:
+  build-and-test:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out our feature branch
+      - name: Check out Matrix source
         uses: actions/checkout@v4
         with:
           ref: feature/cammonitor-201-autoupdate
-          fetch-depth: 0
-
-      - name: Merge upstream 2.0.2 without discarding our camera controls
-        shell: bash
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/samlu/CamMonitor.git
-          git fetch upstream refs/tags/2.0.2
-          git merge --no-commit --no-ff -X ours FETCH_HEAD || {
-            echo "Merge stopped. Refusing to build a partially merged source tree."
-            git merge --abort || true
-            exit 1
-          }
-          # Keep our tested updater implementation intact; upstream has overlapping
-          # declarations that otherwise get duplicated by the automatic merge.
-          git checkout HEAD -- app/src/main/java/com/a0soft/gphone/camonitor/data/update/ReleaseChecker.kt
-          # Reconcile overlapping upstream callbacks with Matrix's low-data camera path.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          webrtc = Path("app/src/main/java/com/a0soft/gphone/camonitor/data/webrtc/WebRtcManager.kt")
-          source = webrtc.read_text()
-          replacement = """onFpsDetermined = { fps ->
-                          _streamFps.value = fps
-                          val outputWidth = if (isLowDataMode) 640 else AppConfig.VIDEO_WIDTH
-                          val outputHeight = if (isLowDataMode) 360 else AppConfig.VIDEO_HEIGHT
-                          videoSource?.adaptOutputFormat(outputWidth, outputHeight, fps)
-                          peerConnections.values.forEach { pc ->
-                              configureVideoSenders(pc)
-                          }
-                          broadcastDataChannelCommand(ControlCommand.FpsReport(fps))
-            }
-        }"""
-          source, count = re.subn(r'onFpsDetermined = \{.*?\n\s{12}\}\n\s{8}\}', replacement, source, count=1, flags=re.S)
-          if count != 1:
-              raise SystemExit("Could not reconcile Matrix FPS callback")
-          webrtc.write_text(source)
-
-          service = Path("app/src/main/java/com/a0soft/gphone/camonitor/service/CameraMonitorService.kt")
-          source = service.read_text()
-          duplicate = "app.webRtcManager.createDataChannelForSender(senderId)\n\n        val pcGen = app.webRtcManager.getPeerConnectionGeneration(senderId)"
-          source, count = source.replace(duplicate, "app.webRtcManager.createDataChannelForSender(senderId)", 1), source.count(duplicate)
-          if count > 1:
-              raise SystemExit("Unexpected duplicate peer-generation declarations")
-          if count == 1:
-              service.write_text(source)
-          PY
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("app/build.gradle.kts")
-          s = p.read_text()
-          import re
-          s, n = re.subn(r'val appVersionName = "[^"]+"', 'val appVersionName = "2.0.2"', s, count=1)
-          if n != 1:
-              raise SystemExit("Could not set custom app version to 2.0.2")
-          p.write_text(s)
-          PY
-          git add -A
-          if ! git diff --cached --quiet; then
-            git commit -m "Merge upstream CamMonitor 2.0.2 and prepare custom 2.0.2"
-          fi
 
       - name: Require Metered TURN credentials
         shell: bash
@@ -114,36 +51,12 @@ jobs:
               "turn:global.relay.metered.ca:443",
               "turns:global.relay.metered.ca:443?transport=tcp"
           ]
-          config = {"webrtc": {"iceServers": [
-              {"urls": url, "username": username, "credential": credential}
-              for url in urls
-          ]}}
           with open("cammonitor.local.json", "w", encoding="utf-8") as f:
-              json.dump(config, f)
+              json.dump({"webrtc": {"iceServers": [
+                  {"urls": url, "username": username, "credential": credential}
+                  for url in urls
+              ]}}, f)
           PY
-
-      - name: Configure stable signing key when repository secrets are available
-        shell: bash
-        env:
-          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: |
-          if [[ -n "$KEYSTORE" && -n "$STORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
-            mkdir -p keystore
-            printf '%s' "$KEYSTORE" | base64 --decode > keystore/release.keystore
-            cat > keystore.properties <<EOF
-          storeFile=keystore/release.keystore
-          storePassword=$STORE_PASSWORD
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
-          EOF
-            echo "Stable signing key configured; debug APK will be update-compatible with signed releases."
-          else
-            echo "::warning::Signing secrets are not configured. This test APK uses a temporary debug key and cannot update in place to the signed release."
-            echo "Add SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD, SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD before installing the final update-enabled APK." >> "$GITHUB_STEP_SUMMARY"
-          fi
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -151,22 +64,21 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Build APK
-        run: gradle --no-daemon assembleDebug
+      - name: Run Android unit tests
+        run: gradle --no-daemon testDebugUnitTest
 
-      - name: Publish APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: CamMonitor-2.0.2-custom-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Run Android and Web Viewer tests
+      - name: Run Web Viewer checks
         run: |
-          gradle --no-daemon testDebugUnitTest
           node scripts/sync-web-config.mjs --check
           node --test docs/viewer/test/*.test.js
 
-      - name: Push verified upstream merge to our feature branch
-        run: git push origin HEAD:feature/cammonitor-201-autoupdate
+      - name: Build Matrix debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Publish validation APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Matrix-2.0.7-validation
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
