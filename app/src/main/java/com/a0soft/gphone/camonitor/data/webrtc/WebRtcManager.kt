@@ -281,7 +281,7 @@ class WebRtcManager(private val context: Context) {
         AppLogger.i(
             tag,
             "Audio processing profile=${if (intercom) "PTT_INTERCOM" else "AMBIENT_MONITOR"}, " +
-                "hardwareAEC=$hardwareAecAvailable, hardwareNS=$hardwareNsAvailable, " +
+                "hardwareAECAvailable=$hardwareAecAvailable, hardwareNSAvailable=$hardwareNsAvailable, hardwareNSRequested=false, " +
                 "requestedAEC=${policy.echoCancellation}, requestedNS=${policy.noiseSuppression}, softwareAGC=false"
         )
         return MediaConstraints().apply {
@@ -299,7 +299,7 @@ class WebRtcManager(private val context: Context) {
 
     private fun initPeerConnectionFactory() {
         val options = PeerConnectionFactory.InitializationOptions.builder(context)
-            // Alfred enables this same mobile audio trial to reduce unnecessary resampling.
+            // On Android this field trial disables fixed AGC and can reduce unnecessary resampling.
             .setFieldTrials("WebRTC-Audio-MinimizeResamplingOnMobile/Enabled/")
             .setEnableInternalTracer(false)
             .createInitializationOptions()
