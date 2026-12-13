@@ -45,9 +45,11 @@ object ReleaseChecker {
         }
     }
 
-    internal fun isAllowedApiRedirectUrl(rawUrl: String): Boolean {
+    internal fun isAllowedApiRedirectUrl(rawUrl: String?): Boolean {
+        val candidate = rawUrl?.trim().orEmpty()
+        if (candidate.isEmpty()) return false
         return try {
-            val uri = URI(rawUrl)
+            val uri = URI(candidate).normalize()
             uri.scheme.equals("https", ignoreCase = true) &&
                 uri.host.equals("api.github.com", ignoreCase = true) &&
                 (uri.port == -1 || uri.port == 443) &&
@@ -146,37 +148,58 @@ object ReleaseChecker {
         currentVersionName: String = BuildConfig.VERSION_NAME,
         endpointUrl: String = DEFAULT_GITHUB_RELEASE_URL
     ): ReleaseCheckResult = withContext(Dispatchers.IO) {
-        var connection: HttpURLConnection? = null
+        var currentUrl = endpointUrl
+        var redirectsRemaining = 2
         try {
-            AppLogger.d(TAG, "Checking for latest release at: $endpointUrl (current: $currentVersionName)")
-            val url = URL(endpointUrl)
-            connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = AppConfig.UPDATE_HTTP_TIMEOUT_MS
-                readTimeout = AppConfig.UPDATE_HTTP_TIMEOUT_MS
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "CamMonitor-Android/$currentVersionName")
-            }
+            while (true) {
+                var connection: HttpURLConnection? = null
+                try {
+                    AppLogger.d(TAG, "Checking for latest release at: $currentUrl (current: $currentVersionName)")
+                    val url = URL(currentUrl)
+                    connection = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        instanceFollowRedirects = false
+                        connectTimeout = AppConfig.UPDATE_HTTP_TIMEOUT_MS
+                        readTimeout = AppConfig.UPDATE_HTTP_TIMEOUT_MS
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "CamMonitor-Android/$currentVersionName")
+                    }
 
-            val responseCode = connection.responseCode
-            if (responseCode == HttpURLConnection.HTTP_OK) {
-                val response = readBoundedUtf8(connection.inputStream)
-                val release = parseReleaseJson(response)
-                    ?: return@withContext ReleaseCheckResult.Error("Failed to parse release payload")
-                
-                val result = evaluateRelease(release, currentVersionName)
-                AppLogger.i(TAG, "Update check result: ${result.javaClass.simpleName} (latest=${release.versionName})")
-                result
-            } else {
-                val errorMsg = "HTTP $responseCode from update server"
-                AppLogger.w(TAG, errorMsg)
-                ReleaseCheckResult.Error(errorMsg)
+                    val responseCode = connection.responseCode
+                    if (responseCode in listOf(301, 302, 303, 307, 308) && redirectsRemaining > 0) {
+                        val location = connection.getHeaderField("Location")
+                        val resolved = location?.let { URI(currentUrl).resolve(it).toString() }
+                        if (!isAllowedApiRedirectUrl(resolved)) {
+                            val errorMsg = "Rejected untrusted redirect from update server"
+                            AppLogger.w(TAG, "$errorMsg: $resolved")
+                            return@withContext ReleaseCheckResult.Error(errorMsg)
+                        }
+                        currentUrl = resolved!!
+                        redirectsRemaining--
+                        continue
+                    }
+
+                    if (responseCode == HttpURLConnection.HTTP_OK) {
+                        val response = readBoundedUtf8(connection.inputStream)
+                        val release = parseReleaseJson(response)
+                            ?: return@withContext ReleaseCheckResult.Error("Failed to parse release payload")
+                        val result = evaluateRelease(release, currentVersionName)
+                        AppLogger.i(TAG, "Update check result: ${result.javaClass.simpleName} (latest=${release.versionName})")
+                        return@withContext result
+                    } else {
+                        val errorMsg = "HTTP $responseCode from update server"
+                        AppLogger.w(TAG, errorMsg)
+                        return@withContext ReleaseCheckResult.Error(errorMsg)
+                    }
+                } finally {
+                    connection?.disconnect()
+                }
             }
+            @Suppress("UNREACHABLE_CODE")
+            ReleaseCheckResult.Error("Update redirect limit exceeded")
         } catch (e: Exception) {
             AppLogger.w(TAG, "Failed to check update: ${e.message}")
             ReleaseCheckResult.Error(e.message ?: "Network error")
-        } finally {
-            connection?.disconnect()
         }
     }
 }

@@ -266,6 +266,7 @@ export function createEnvelopeProcessor({
       expectedPaPkHash,
       expiresAt: nowFn() + ttlMs
     };
+    rateLimiter.remove?.("pairing:confirm");
   }
 
   function getActivePairingContext() {
