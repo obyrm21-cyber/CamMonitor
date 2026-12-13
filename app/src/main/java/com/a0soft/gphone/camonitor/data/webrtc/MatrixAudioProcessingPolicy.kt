@@ -1,22 +1,28 @@
 package com.a0soft.gphone.camonitor.data.webrtc
 
 /**
- * Use Android's built-in AEC/NS when available and enable the corresponding WebRTC software
- * processor only as a fallback. Software AGC is deliberately not requested for ambient audio.
+ * Keeps ambient surveillance audio faithful to Alfred's inspected capture profile while
+ * retaining echo/noise processing for the two-way intercom microphone.
+ *
+ * Hardware AEC/NS are enabled at the AudioDeviceModule. WebRTC automatically disables the
+ * matching software processor when the Android hardware effect is successfully activated.
  */
 internal data class MatrixAudioProcessingPolicy(
-    val useSoftwareAec: Boolean,
-    val useSoftwareNs: Boolean,
-    val useSoftwareAgc: Boolean = false
+    val echoCancellation: Boolean,
+    val noiseSuppression: Boolean?,
+    val automaticGainControl: Boolean = false
 ) {
     companion object {
-        fun forHardwareSupport(
-            hardwareAecSupported: Boolean,
-            hardwareNsSupported: Boolean
-        ) = MatrixAudioProcessingPolicy(
-            useSoftwareAec = !hardwareAecSupported,
-            useSoftwareNs = !hardwareNsSupported,
-            useSoftwareAgc = false
+        fun ambientMonitor() = MatrixAudioProcessingPolicy(
+            echoCancellation = false,
+            noiseSuppression = null,
+            automaticGainControl = false
+        )
+
+        fun intercom() = MatrixAudioProcessingPolicy(
+            echoCancellation = true,
+            noiseSuppression = true,
+            automaticGainControl = false
         )
     }
 }
