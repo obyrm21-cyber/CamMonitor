@@ -850,7 +850,11 @@ class WebRtcManager(private val context: Context) {
         }
     }
 
-    fun drainRemoteIceCandidates(peerId: String) {
+    fun drainRemoteIceCandidates(peerId: String, expectedGeneration: Long? = null) {
+        if (expectedGeneration != null && peerConnectionGenerations[peerId] != expectedGeneration) {
+            AppLogger.d(tag, "Ignoring stale ICE drain for $peerId (expected gen=$expectedGeneration, current=${peerConnectionGenerations[peerId]})")
+            return
+        }
         remoteDescriptionSetPeers.add(peerId)
         val pc = peerConnections[peerId] ?: run {
             AppLogger.w(tag, "Cannot drain ICE candidates: PeerConnection not found for $peerId")
