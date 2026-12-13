@@ -542,18 +542,18 @@ fun ViewerModeScreen(
                         pc.setRemoteDescription(object : SdpObserver {
                             override fun onSetSuccess() {
                                 if (isUserExited ||
-                                    webRtcManager.getPeerConnectionGeneration(targetCamera.deviceId) != attemptGen
+                                    webRtcManager.getPeerConnectionGeneration(targetCamera.deviceId) != activePeerGeneration
                                 ) {
-                                    AppLogger.d("ViewerMode", "Ignoring stale remote answer for ${targetCamera.deviceId} (gen=$attemptGen)")
+                                    AppLogger.d("ViewerMode", "Ignoring stale remote answer for ${targetCamera.deviceId} (gen=$activePeerGeneration)")
                                     return
                                 }
                                 isRemoteDescriptionSet.set(true)
                                 try {
                                     val setElapsed = System.currentTimeMillis() - startTime
                                     AppLogger.i("ViewerMode", "Remote Answer applied successfully (+${setElapsed}ms). Draining buffered candidates...")
-                                    webRtcManager.drainRemoteIceCandidates(targetCamera.deviceId, expectedGeneration = attemptGen)
+                                    webRtcManager.drainRemoteIceCandidates(targetCamera.deviceId, expectedGeneration = activePeerGeneration)
                                     effectScope.launch {
-                                        if (!isUserExited && activePeerGeneration == attemptGen &&
+                                        if (!isUserExited && activePeerGeneration == activePeerGeneration &&
                                             connectionState !is ViewerConnectionState.Live
                                         ) {
                                             connectionState = ViewerConnectionState.StartingStream
