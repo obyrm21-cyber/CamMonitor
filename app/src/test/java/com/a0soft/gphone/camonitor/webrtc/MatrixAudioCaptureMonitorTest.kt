@@ -35,7 +35,7 @@ class MatrixAudioCaptureMonitorTest {
         assertEquals(48_000, snapshot.sampleRate)
         assertEquals(1, snapshot.channels)
         assertEquals(AudioFormat.ENCODING_PCM_16BIT, snapshot.encoding)
-        assertTrue("Half-scale PCM should be close to -6 dBFS", snapshot.rmsDbfsTenths in -610..-590)
+        assertTrue("Half-scale PCM should be close to -6 dBFS", snapshot.rmsDbfsTenths in -61..-59)
         assertEquals(snapshot.rmsDbfsTenths, snapshot.peakDbfsTenths)
         assertEquals(500L, snapshot.ageMs)
     }
