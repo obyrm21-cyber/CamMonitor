@@ -268,10 +268,38 @@ class WebRtcManager(private val context: Context) {
         }
     }
 
+    private fun createAudioSourceConstraints(): MediaConstraints {
+        val hardwareAecAvailable =
+            audioDeviceModule?.isBuiltInAcousticEchoCancelerSupported() == true
+        val hardwareNsAvailable =
+            audioDeviceModule?.isBuiltInNoiseSuppressorSupported() == true
+        val policy = MatrixAudioProcessingPolicy.forHardwareSupport(
+            hardwareAecSupported = hardwareAecAvailable,
+            hardwareNsSupported = hardwareNsAvailable
+        )
+        AppLogger.i(
+            tag,
+            "Audio processing policy: hardwareAEC=$hardwareAecAvailable, hardwareNS=$hardwareNsAvailable, " +
+                "softwareAEC=${policy.useSoftwareAec}, softwareNS=${policy.useSoftwareNs}, softwareAGC=false"
+        )
+        return MediaConstraints().apply {
+            if (policy.useSoftwareAec) {
+                mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
+            }
+            if (policy.useSoftwareNs) {
+                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
+            }
+            // The inspected Alfred audio profile does not request WebRTC software AGC.
+        }
+    }
+
     private fun initPeerConnectionFactory() {
         val options = PeerConnectionFactory.InitializationOptions.builder(context)
+            // Alfred enables this same mobile audio trial to reduce unnecessary resampling.
+            .setFieldTrials("WebRTC-Audio-MinimizeResamplingOnMobile/Enabled/")
             .setEnableInternalTracer(false)
             .createInitializationOptions()
+        AppLogger.i(tag, "Enabled WebRTC mobile audio resampling optimization")
         PeerConnectionFactory.initialize(options)
 
         val encoderFactory = DefaultVideoEncoderFactory(eglBase.eglBaseContext, true, true)
@@ -476,22 +504,7 @@ class WebRtcManager(private val context: Context) {
 
         // Setup audio
         if (localAudioTrack == null) {
-            val hardwareNoiseSuppressionAvailable =
-                audioDeviceModule?.isBuiltInNoiseSuppressorSupported() == true
-            val audioConstraints = MediaConstraints().apply {
-                // Retain WebRTC echo cancellation. Avoid forcing AGC + a second software NS
-                // pass when Android already supplies hardware noise suppression.
-                mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-                if (!hardwareNoiseSuppressionAvailable) {
-                    mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
-                }
-            }
-            AppLogger.i(
-                tag,
-                "Audio processing policy: hardwareNS=$hardwareNoiseSuppressionAvailable, " +
-                    "softwareNSFallback=${!hardwareNoiseSuppressionAvailable}, softwareAGC=false"
-            )
-            val aSource = factory.createAudioSource(audioConstraints)
+            val aSource = factory.createAudioSource(createAudioSourceConstraints())
             audioSource = aSource
             localAudioTrack = factory.createAudioTrack("CAM_AUDIO_TRACK", aSource).apply {
                 setEnabled(true)
@@ -932,12 +945,7 @@ class WebRtcManager(private val context: Context) {
         }
         if (viewerAudioTrack != null) return viewerAudioTrack
 
-        val audioConstraints = MediaConstraints().apply {
-            mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-            mandatory.add(MediaConstraints.KeyValuePair("googAutoGainControl", "true"))
-            mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
-        }
-        val aSource = factory.createAudioSource(audioConstraints)
+        val aSource = factory.createAudioSource(createAudioSourceConstraints())
         viewerAudioSource = aSource
         val track = factory.createAudioTrack("VIEWER_PTT_AUDIO_TRACK", aSource).apply {
             setEnabled(false) // Initially muted until PTT is pressed
