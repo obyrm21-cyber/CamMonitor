@@ -261,8 +261,8 @@ class WebRtcManager(private val context: Context) {
         return builder.createAudioDeviceModule().also { module ->
             AppLogger.i(
                 tag,
-                "AudioDeviceModule ready: hardwareAec=${module.isBuiltInAcousticEchoCancelerSupported()}, " +
-                    "hardwareNs=${module.isBuiltInNoiseSuppressorSupported()}, input=mono/PCM16, " +
+                "AudioDeviceModule ready: hardwareAec=${JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()}, " +
+                    "hardwareNs=${JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()}, input=mono/PCM16, " +
                     "outputLowLatency=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.O}"
             )
         }
@@ -270,9 +270,9 @@ class WebRtcManager(private val context: Context) {
 
     private fun createAudioSourceConstraints(): MediaConstraints {
         val hardwareAecAvailable =
-            audioDeviceModule?.isBuiltInAcousticEchoCancelerSupported() == true
+            JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()
         val hardwareNsAvailable =
-            audioDeviceModule?.isBuiltInNoiseSuppressorSupported() == true
+            JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()
         val policy = MatrixAudioProcessingPolicy.forHardwareSupport(
             hardwareAecSupported = hardwareAecAvailable,
             hardwareNsSupported = hardwareNsAvailable
