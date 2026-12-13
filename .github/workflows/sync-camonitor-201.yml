@@ -53,7 +53,8 @@ jobs:
                               configureVideoSenders(pc)
                           }
                           broadcastDataChannelCommand(ControlCommand.FpsReport(fps))
-            }\n        }"""
+            }
+        }"""
           source, count = re.subn(r'onFpsDetermined = \{.*?\n\s{12}\}\n\s{8}\}', replacement, source, count=1, flags=re.S)
           if count != 1:
               raise SystemExit("Could not reconcile Matrix FPS callback")
