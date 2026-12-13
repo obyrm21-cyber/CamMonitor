@@ -283,12 +283,13 @@ class WebRtcManager(private val context: Context) {
                 "softwareAEC=${policy.useSoftwareAec}, softwareNS=${policy.useSoftwareNs}, softwareAGC=false"
         )
         return MediaConstraints().apply {
-            if (policy.useSoftwareAec) {
-                mandatory.add(MediaConstraints.KeyValuePair("googEchoCancellation", "true"))
-            }
-            if (policy.useSoftwareNs) {
-                mandatory.add(MediaConstraints.KeyValuePair("googNoiseSuppression", "true"))
-            }
+            // Explicitly disable the software copy when the device's hardware effect is used.
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googEchoCancellation", policy.useSoftwareAec.toString())
+            )
+            mandatory.add(
+                MediaConstraints.KeyValuePair("googNoiseSuppression", policy.useSoftwareNs.toString())
+            )
             // The inspected Alfred audio profile does not request WebRTC software AGC.
         }
     }
