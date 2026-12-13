@@ -45,6 +45,18 @@ object ReleaseChecker {
         }
     }
 
+    internal fun isAllowedApiRedirectUrl(rawUrl: String): Boolean {
+        return try {
+            val uri = URI(rawUrl)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.host.equals("api.github.com", ignoreCase = true) &&
+                (uri.port == -1 || uri.port == 443) &&
+                uri.userInfo == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     internal fun readBoundedUtf8(input: InputStream, maxBytes: Int = MAX_RESPONSE_BYTES): String {
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(4096)
