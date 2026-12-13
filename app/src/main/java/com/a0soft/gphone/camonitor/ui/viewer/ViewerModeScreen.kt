@@ -541,13 +541,23 @@ fun ViewerModeScreen(
                         val answerDesc = SessionDescription(SessionDescription.Type.ANSWER, msg.sdp)
                         pc.setRemoteDescription(object : SdpObserver {
                             override fun onSetSuccess() {
+                                if (isUserExited ||
+                                    webRtcManager.getPeerConnectionGeneration(targetCamera.deviceId) != attemptGen
+                                ) {
+                                    AppLogger.d("ViewerMode", "Ignoring stale remote answer for ${targetCamera.deviceId} (gen=$attemptGen)")
+                                    return
+                                }
                                 isRemoteDescriptionSet.set(true)
                                 try {
                                     val setElapsed = System.currentTimeMillis() - startTime
                                     AppLogger.i("ViewerMode", "Remote Answer applied successfully (+${setElapsed}ms). Draining buffered candidates...")
-                                    webRtcManager.drainRemoteIceCandidates(targetCamera.deviceId)
-                                    if (connectionState !is ViewerConnectionState.Live) {
-                                        connectionState = ViewerConnectionState.StartingStream
+                                    webRtcManager.drainRemoteIceCandidates(targetCamera.deviceId, expectedGeneration = attemptGen)
+                                    effectScope.launch {
+                                        if (!isUserExited && activePeerGeneration == attemptGen &&
+                                            connectionState !is ViewerConnectionState.Live
+                                        ) {
+                                            connectionState = ViewerConnectionState.StartingStream
+                                        }
                                     }
 
                                     val candidatesSnapshot = ArrayList(localIceCandidates)
@@ -675,11 +685,12 @@ fun ViewerModeScreen(
                     if (hasRenderedFirstFrame) {
                         completeConnectionToLive()
                     } else {
+                        val connectedGen = event.generation
                         coroutineScope.launch {
                             delay(ViewerConnectionProgress.FIRST_FRAME_FALLBACK_TIMEOUT_MS.milliseconds)
                             if (!isUserExited &&
-                                targetCamera != null &&
-                                webRtcManager.getPeerConnectionState(targetCamera.deviceId) == PeerConnection.PeerConnectionState.CONNECTED
+                                connectedGen == activePeerGeneration &&
+                                webRtcManager.getPeerConnectionState(expectedPeerId) == PeerConnection.PeerConnectionState.CONNECTED
                             ) {
                                 completeConnectionToLive()
                             }

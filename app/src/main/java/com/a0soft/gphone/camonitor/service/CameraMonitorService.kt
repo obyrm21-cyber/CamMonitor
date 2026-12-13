@@ -692,11 +692,13 @@ class CameraMonitorService : Service() {
                     val constraints = MediaConstraints()
                     pc.createAnswer(object : SdpObserver {
                         override fun onCreateSuccess(answerDesc: SessionDescription) {
+                            if (app.webRtcManager.getPeerConnectionGeneration(senderId) != pcGen) return
                             try {
                                 val createElapsed = System.currentTimeMillis() - startTime
                                 AppLogger.i(tag, "Local Answer created for $senderId (+${createElapsed}ms, SDP size=${answerDesc.description.length} chars). Setting local description...")
                                 pc.setLocalDescription(object : SdpObserver {
                                     override fun onSetSuccess() {
+                                        if (app.webRtcManager.getPeerConnectionGeneration(senderId) != pcGen) return
                                         try {
                                             val setLocalElapsed = System.currentTimeMillis() - startTime
                                             AppLogger.i(tag, "Local Answer set successfully (+${setLocalElapsed}ms), transmitting Answer to $senderId")
