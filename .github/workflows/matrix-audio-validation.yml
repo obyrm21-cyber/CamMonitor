@@ -1,5 +1,9 @@
 name: Matrix audio engine validation
 
+concurrency:
+  group: matrix-audio-validation-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [feature/matrix-audio-diagnostics]
