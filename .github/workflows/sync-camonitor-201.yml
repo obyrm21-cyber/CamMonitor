@@ -69,7 +69,7 @@ jobs:
 
       - name: Run Web Viewer checks
         run: |
-          node scripts/sync-web-config.mjs --no-local
+          node scripts/sync-web-config.mjs
           node --test docs/viewer/test/*.test.js
 
       - name: Build Matrix debug APK
