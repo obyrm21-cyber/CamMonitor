@@ -13,6 +13,11 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.webrtc.*
 import java.nio.ByteBuffer
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 data class PeerConnectionStateEvent(
     val peerId: String?,
@@ -94,6 +99,11 @@ class WebRtcManager(private val context: Context) {
 
     // Active PeerConnections mapped by peerId (max 2 for PA)
     private val peerConnections = java.util.concurrent.ConcurrentHashMap<String, PeerConnection>()
+    // Lightweight per-peer WebRTC diagnostics; used to distinguish network loss/jitter from mic capture issues.
+    private val rtcStatsExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "MatrixRtcAudioStats").apply { isDaemon = true }
+    }
+    private val rtcStatsTasks = ConcurrentHashMap<String, ScheduledFuture<*>>()
     private val peerConnectionStates = java.util.concurrent.ConcurrentHashMap<String, PeerConnection.PeerConnectionState>()
     private val peerConnectionGenerations = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val dataChannels = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<DataChannel>>()
@@ -549,6 +559,14 @@ class WebRtcManager(private val context: Context) {
                 peerConnectionStates[peerId] = newState
                 _connectionState.value = newState
                 _peerConnectionState.value = PeerConnectionStateEvent(peerId, pcGen, newState)
+                if (newState == PeerConnection.PeerConnectionState.CONNECTED) {
+                    startAudioStatsMonitoring(peerId, pcGen)
+                } else if (newState == PeerConnection.PeerConnectionState.DISCONNECTED ||
+                    newState == PeerConnection.PeerConnectionState.FAILED ||
+                    newState == PeerConnection.PeerConnectionState.CLOSED
+                ) {
+                    stopAudioStatsMonitoring(peerId)
+                }
                 if (newState == PeerConnection.PeerConnectionState.DISCONNECTED ||
                     newState == PeerConnection.PeerConnectionState.FAILED ||
                     newState == PeerConnection.PeerConnectionState.CLOSED
@@ -946,6 +964,57 @@ class WebRtcManager(private val context: Context) {
         }
     }
 
+    /**
+     * Samples WebRTC audio RTP statistics while a peer is connected.
+     * This is diagnostic only: it does not change jitter-buffer or codec behavior.
+     */
+    private fun startAudioStatsMonitoring(peerId: String, generation: Long) {
+        stopAudioStatsMonitoring(peerId)
+        val task = rtcStatsExecutor.scheduleWithFixedDelay({
+            val pc = peerConnections[peerId]
+            if (peerConnectionGenerations[peerId] != generation || pc == null) {
+                stopAudioStatsMonitoring(peerId)
+                return@scheduleWithFixedDelay
+            }
+            try {
+                pc.getStats { report ->
+                    if (peerConnectionGenerations[peerId] != generation || peerConnections[peerId] !== pc) {
+                        return@getStats
+                    }
+                    report.statsMap.values
+                        .filter { it.type == "inbound-rtp" || it.type == "outbound-rtp" }
+                        .filter {
+                            val mediaKind = it.members["kind"] ?: it.members["mediaType"]
+                            mediaKind?.toString()?.equals("audio", ignoreCase = true) == true
+                        }
+                        .forEach { stat ->
+                            val m = stat.members
+                            val direction = stat.type.removeSuffix("-rtp")
+                            val packets = m["packetsReceived"] ?: m["packetsSent"] ?: "-"
+                            val lost = m["packetsLost"] ?: "-"
+                            val bytes = m["bytesReceived"] ?: m["bytesSent"] ?: "-"
+                            val jitterMs = (m["jitter"] as? Number)?.toDouble()?.times(1000.0)
+                            val jitterText = jitterMs?.let { String.format(Locale.US, "%.1f", it) } ?: "-"
+                            val bufferDelay = m["jitterBufferDelay"] ?: "-"
+                            val bufferEmitted = m["jitterBufferEmittedCount"] ?: "-"
+                            val concealed = m["concealedSamples"] ?: "-"
+                            AppLogger.d(
+                                tag,
+                                "RTC_AUDIO_STATS peer=$peerId direction=$direction packets=$packets lost=$lost bytes=$bytes jitterMs=$jitterText jitterBufferDelay=$bufferDelay jitterBufferEmitted=$bufferEmitted concealedSamples=$concealed"
+                            )
+                        }
+                }
+            } catch (e: Throwable) {
+                AppLogger.w(tag, "Audio stats collection failed for $peerId: ${e.message}")
+            }
+        }, 3, 10, TimeUnit.SECONDS)
+        rtcStatsTasks[peerId] = task
+    }
+
+    private fun stopAudioStatsMonitoring(peerId: String) {
+        rtcStatsTasks.remove(peerId)?.cancel(false)
+    }
+
     private fun updateActiveViewersCount() {
         val count = peerConnectionStates.values.count {
             it == PeerConnection.PeerConnectionState.CONNECTED
@@ -960,6 +1029,7 @@ class WebRtcManager(private val context: Context) {
     fun getPeerConnectionGeneration(peerId: String): Long = peerConnectionGenerations[peerId] ?: 0L
 
     fun closePeer(peerId: String, keepPendingCandidates: Boolean = false) {
+        stopAudioStatsMonitoring(peerId)
         peerConnectionGenerations.merge(peerId, 1L, Long::plus)
         peerConnectionStates.remove(peerId)
         remoteDescriptionSetPeers.remove(peerId)
@@ -1003,6 +1073,7 @@ class WebRtcManager(private val context: Context) {
     }
 
     fun closeAll() {
+        rtcStatsTasks.keys.toList().forEach(::stopAudioStatsMonitoring)
         peerConnections.keys.forEach { peerConnectionGenerations.merge(it, 1L, Long::plus) }
         peerConnectionStates.clear()
         _connectionState.value = PeerConnection.PeerConnectionState.NEW
