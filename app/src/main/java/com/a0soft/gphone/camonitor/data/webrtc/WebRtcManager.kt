@@ -735,6 +735,10 @@ class WebRtcManager(private val context: Context) {
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 if (peerConnectionGenerations[peerId] != pcGen) return
                 AppLogger.i(tag, "IceConnectionState for $peerId: $state")
+                if (state == PeerConnection.IceConnectionState.FAILED) {
+                    AppLogger.w(tag, "ICE failed for $peerId; refreshing runtime TURN credentials for the next reconnect")
+                    refreshTurnCredentials()
+                }
             }
 
             override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
