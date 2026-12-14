@@ -1,1 +1,2 @@
 Matrix 8 release trigger: restore the previously working runtime Metered TURN relay path while retaining the audio processing changes. Requires authenticated short-lived TURN credentials; no static TURN passwords. 2026-12-15.
+Restore original Matrix 8 TURN ICE configuration
