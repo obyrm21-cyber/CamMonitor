@@ -1,2 +1,2 @@
 Matrix signed release build trigger.
-Audio engine and TURN hardening release: 2026-12-14.
+Matrix 2.0.10 release: Matrix 8/9 signaling compatibility, audio AEC/noise processing, runtime Metered TURN credentials.
