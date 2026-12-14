@@ -8,6 +8,10 @@ import com.a0soft.gphone.camonitor.config.AppConfig
 import com.a0soft.gphone.camonitor.data.model.ControlCommand
 import com.a0soft.gphone.camonitor.data.security.ProtocolV2
 import com.a0soft.gphone.camonitor.log.AppLogger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -16,6 +20,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.webrtc.*
 import org.webrtc.audio.JavaAudioDeviceModule
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -183,14 +190,92 @@ class WebRtcManager(private val context: Context) {
     private var viewerAudioTrack: AudioTrack? = null
     private var isPttActive = false
 
-    // Official client builds contain public STUN endpoints only. TURN credentials
-    // must be fetched at runtime from a trusted short-lived credential broker.
-    private val iceServers = AppConfig.ICE_SERVERS.map { cfg ->
+    // Keep public STUN as fallback and add short-lived authenticated TURN servers at runtime.
+    @Volatile
+    private var iceServers = AppConfig.ICE_SERVERS.map { cfg ->
         PeerConnection.IceServer.builder(cfg.urls).createIceServer()
     }
+    private val turnCredentialScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     init {
         initPeerConnectionFactory()
+        refreshTurnCredentials()
+    }
+
+    /**
+     * Fetch Metered's credential-scoped ICE array at runtime. Only the short-lived
+     * credential endpoint is packaged; account Secret Keys and long-lived TURN
+     * passwords are never embedded in the APK.
+     */
+    private fun refreshTurnCredentials() {
+        val endpoint = AppConfig.TURN_CREDENTIAL_URL.trim()
+        if (endpoint.isEmpty()) {
+            AppLogger.w(tag, "TURN credential endpoint is not configured; using public STUN only")
+            return
+        }
+        turnCredentialScope.launch {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                }
+                val status = connection.responseCode
+                if (status != HttpURLConnection.HTTP_OK) {
+                    AppLogger.w(tag, "TURN credential request failed with HTTP " + status)
+                    return@launch
+                }
+                val body = connection.inputStream.bufferedReader().use { it.readText() }
+                if (body.length > 65_536) {
+                    AppLogger.w(tag, "TURN credential response exceeded size limit")
+                    return@launch
+                }
+                val response = JSONArray(body)
+                val dynamicServers = ArrayList<PeerConnection.IceServer>()
+                var relayCount = 0
+                for (index in 0 until response.length()) {
+                    val item = response.optJSONObject(index) ?: continue
+                    val rawUrls = item.opt("urls")
+                    val urls = when (rawUrls) {
+                        is String -> listOf(rawUrls)
+                        is JSONArray -> (0 until rawUrls.length()).mapNotNull {
+                            rawUrls.optString(it).takeIf { value -> value.isNotBlank() }
+                        }
+                        else -> emptyList()
+                    }.filter {
+                        it.startsWith("stun:", true) || it.startsWith("turn:", true) || it.startsWith("turns:", true)
+                    }
+                    if (urls.isEmpty()) continue
+                    val username = item.optString("username", "").takeIf { it.isNotBlank() }
+                    val password = item.optString("credential", "").takeIf { it.isNotBlank() }
+                    val hasRelayUrl = urls.any { it.startsWith("turn:", true) || it.startsWith("turns:", true) }
+                    if (hasRelayUrl && (username == null || password == null)) continue
+                    val builder = PeerConnection.IceServer.builder(urls)
+                    username?.let { builder.setUsername(it) }
+                    password?.let { builder.setPassword(it) }
+                    dynamicServers.add(builder.createIceServer())
+                    if (hasRelayUrl) relayCount++
+                }
+                if (relayCount == 0) {
+                    AppLogger.e(tag, "TURN endpoint returned no authenticated relay servers; remote connections may fail")
+                    return@launch
+                }
+                iceServers = AppConfig.ICE_SERVERS.map {
+                    PeerConnection.IceServer.builder(it.urls).createIceServer()
+                } + dynamicServers
+                AppLogger.i(
+                    tag,
+                    "Loaded runtime ICE configuration: servers=${dynamicServers.size}, authenticatedRelayEntries=$relayCount"
+                )
+            } catch (error: Exception) {
+                AppLogger.e(tag, "Could not load runtime TURN credentials; retaining STUN fallback: ${error.message}")
+            } finally {
+                connection?.disconnect()
+            }
+        }
     }
 
     private fun createAudioDeviceModule(): JavaAudioDeviceModule {
@@ -660,6 +745,10 @@ class WebRtcManager(private val context: Context) {
             override fun onIceConnectionChange(state: PeerConnection.IceConnectionState?) {
                 if (peerConnectionGenerations[peerId] != pcGen) return
                 AppLogger.i(tag, "IceConnectionState for $peerId: $state")
+                if (state == PeerConnection.IceConnectionState.FAILED) {
+                    AppLogger.w(tag, "ICE failed for $peerId; refreshing runtime TURN credentials for the next reconnect")
+                    refreshTurnCredentials()
+                }
             }
 
             override fun onConnectionChange(newState: PeerConnection.PeerConnectionState) {
