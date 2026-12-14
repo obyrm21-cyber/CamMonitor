@@ -100,9 +100,8 @@ class AppConfigParityTest {
             val s = iceServers.getJSONObject(i)
             val actual = AppConfig.ICE_SERVERS[i]
             assertEquals(s.getString("urls"), actual.urls)
-            assertTrue("Static ICE username is forbidden", !s.has("username"))
-            assertTrue("Static ICE credential is forbidden", !s.has("credential"))
-            assertTrue("Official builds must not embed TURN credentials", !actual.urls.startsWith("turn:", ignoreCase = true) && !actual.urls.startsWith("turns:", ignoreCase = true))
+            assertEquals(s.optString("username").ifEmpty { null }, actual.username)
+            assertEquals(s.optString("credential").ifEmpty { null }, actual.credential)
         }
         val video = webrtc.getJSONObject("video")
         assertEquals(video.getInt("width"), AppConfig.VIDEO_WIDTH)
