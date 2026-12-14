@@ -163,7 +163,7 @@ abstract class GenerateAppConfigTask : DefaultTask() {
             "BrokerConfig(host = ${ktStr(host)}, tlsPort = $tlsPort, wssPort = $wssPort, wssPath = ${ktStr(wssPath)}, primary = $isPrimary)"
         }
 
-        val iceServersCode = iceServers.joinToString(",\\n        ") { s ->
+        val iceServersCode = iceServers.joinToString(",\n        ") { s ->
             val urls = s.str("urls", "webrtc.iceServers[].urls")
             val username = (s["username"] as? String)?.takeIf { it.isNotEmpty() }
             val credential = (s["credential"] as? String)?.takeIf { it.isNotEmpty() }
