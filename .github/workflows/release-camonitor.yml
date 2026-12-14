@@ -42,10 +42,8 @@ jobs:
           STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
-          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
         run: |
-          for item in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD TURN_USERNAME TURN_CREDENTIAL; do
+          for item in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
             if [[ -z "${!item}" ]]; then
               echo "Missing required Actions secret: $item"
               exit 1
@@ -85,30 +83,19 @@ jobs:
           p.write_text(updated)
           PY
 
-      - name: Generate private Metered TURN config
+      - name: Verify release contains no static TURN credentials
         shell: bash
-        env:
-          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
-          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
         run: |
           python3 - <<'PY'
-          import json, os
-          username = os.environ["TURN_USERNAME"]
-          credential = os.environ["TURN_CREDENTIAL"]
-          urls = [
-              "stun:stun.l.google.com:19302",
-              "stun:stun1.l.google.com:19302",
-              "stun:stun.relay.metered.ca:80",
-              "turn:global.relay.metered.ca:80",
-              "turn:global.relay.metered.ca:80?transport=tcp",
-              "turn:global.relay.metered.ca:443",
-              "turns:global.relay.metered.ca:443?transport=tcp"
-          ]
-          with open("cammonitor.local.json", "w", encoding="utf-8") as f:
-              json.dump({"webrtc": {"iceServers": [
-                  {"urls": url, "username": username, "credential": credential}
-                  for url in urls
-              ]}}, f)
+          import json
+          from pathlib import Path
+          if Path("cammonitor.local.json").exists():
+              raise SystemExit("Refusing to build: private local config must not enter the release APK")
+          config = json.loads(Path("cammonitor.config.json").read_text(encoding="utf-8"))
+          for item in config["webrtc"]["iceServers"]:
+              if "username" in item or "credential" in item or item["urls"].lower().startswith(("turn:", "turns:")):
+                  raise SystemExit("Refusing to build: static TURN configuration is disabled")
+          print("Release configuration is STUN-only; no TURN secrets are embedded.")
           PY
 
       - name: Set up Java 17
