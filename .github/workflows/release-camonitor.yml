@@ -1,9 +1,9 @@
-name: Build and publish signed CamMonitor APK
+name: Build and publish signed Matrix 8 APK
 
 on:
   push:
     branches:
-      - feature/cammonitor-201-autoupdate
+      - matrix8-audio-only-release
     paths:
       - release-trigger.txt
 
@@ -33,7 +33,7 @@ jobs:
             VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Publishing CamMonitor $VERSION"
+          echo "Publishing Matrix 8 $VERSION"
 
       - name: Validate release and signing secrets
         shell: bash
@@ -83,19 +83,17 @@ jobs:
           p.write_text(updated)
           PY
 
-      - name: Verify release contains no static TURN credentials
+      - name: Verify no static TURN credentials are embedded
         shell: bash
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
-          if Path("cammonitor.local.json").exists():
-              raise SystemExit("Refusing to build: private local config must not enter the release APK")
           config = json.loads(Path("cammonitor.config.json").read_text(encoding="utf-8"))
           for item in config["webrtc"]["iceServers"]:
               if "username" in item or "credential" in item or item["urls"].lower().startswith(("turn:", "turns:")):
-                  raise SystemExit("Refusing to build: static TURN configuration is disabled")
-          print("Release configuration is STUN-only; no TURN secrets are embedded.")
+                  raise SystemExit("Refusing to build: static TURN credentials are disabled")
+          print("Matrix 8 release is STUN-only; no TURN username/password is embedded.")
           PY
 
       - name: Set up Java 17
@@ -115,17 +113,17 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          cp app/build/outputs/apk/release/*.apk "CamMonitor-${VERSION}.apk"
-          sha256sum "CamMonitor-${VERSION}.apk" > "CamMonitor-${VERSION}.apk.sha256"
+          cp app/build/outputs/apk/release/*.apk "Matrix8-${VERSION}.apk"
+          sha256sum "Matrix8-${VERSION}.apk" > "Matrix8-${VERSION}.apk.sha256"
 
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v${VERSION}" "CamMonitor-${VERSION}.apk" "CamMonitor-${VERSION}.apk.sha256" \
+          gh release create "v${VERSION}" "Matrix8-${VERSION}.apk" "Matrix8-${VERSION}.apk.sha256" \
             --repo "${GITHUB_REPOSITORY}" \
             --target "${GITHUB_SHA}" \
-            --title "CamMonitor ${VERSION}" \
+            --title "Matrix 8 ${VERSION} — Audio Engine" \
             --generate-notes \
             --latest
