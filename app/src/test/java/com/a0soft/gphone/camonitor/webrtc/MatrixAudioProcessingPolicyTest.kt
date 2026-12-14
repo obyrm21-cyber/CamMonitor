@@ -8,11 +8,11 @@ import org.junit.Test
 class MatrixAudioProcessingPolicyTest {
 
     @Test
-    fun ambientCameraMicrophoneCancelsEchoAndSuppressesBackgroundNoiseWithoutAgc() {
+    fun ambientCameraMicrophoneCancelsEchoAndPreservesQuietRoomSoundsWithoutAgc() {
         val policy = MatrixAudioProcessingPolicy.ambientMonitor()
 
         assertTrue(policy.echoCancellation)
-        assertTrue(policy.noiseSuppression)
+        assertFalse(policy.noiseSuppression)
         assertFalse(policy.automaticGainControl)
     }
 
