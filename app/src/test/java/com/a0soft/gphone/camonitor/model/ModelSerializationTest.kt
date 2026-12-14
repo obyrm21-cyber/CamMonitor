@@ -93,8 +93,17 @@ class ModelSerializationTest {
         assertEquals(offer.sdp, parsedOffer?.sdp)
         assertEquals(validSid, parsedOffer?.sid)
 
-        // Missing sid must be rejected
-        assertNull(SignalingMessage.fromJson("""{"type":"OFFER","sdp":"v=0"}"""))
+        // Matrix 8 legacy peers omit sid; accept them, but reject malformed supplied IDs.
+        val legacyOffer = SignalingMessage.fromJson("""{"type":"OFFER","sdp":"v=0"}""") as? SignalingMessage.Offer
+        assertNotNull(legacyOffer)
+        assertNull(legacyOffer?.sid)
+        assertNull(SignalingMessage.fromJson("""{"type":"OFFER","sdp":"v=0","sid":"bad"}"""))
+        val legacyAnswer = SignalingMessage.fromJson("""{"type":"ANSWER","sdp":"v=0"}""") as? SignalingMessage.Answer
+        assertNotNull(legacyAnswer)
+        assertNull(legacyAnswer?.sid)
+        val legacyIce = SignalingMessage.fromJson("""{"type":"ICE_CANDIDATE","sdpMid":"0","sdpMLineIndex":0,"sdp":"candidate:1"}""") as? SignalingMessage.IceCandidate
+        assertNotNull(legacyIce)
+        assertNull(legacyIce?.sid)
 
         val reject = SignalingMessage.Reject(reason = "MAX_CAPACITY", sid = validSid)
         val parsedReject = SignalingMessage.fromJson(reject.toJson()) as? SignalingMessage.Reject
