@@ -2,7 +2,7 @@
 // Run `node scripts/sync-web-config.mjs` after editing cammonitor.config.json.
 export const APP_CONFIG = Object.freeze({
   "project": {
-    "githubOwner": "samlu",
+    "githubOwner": "obyrm21-cyber",
     "githubRepo": "CamMonitor",
     "webViewerBaseUrl": "https://samlu.github.io/CamMonitor/viewer/"
   },
