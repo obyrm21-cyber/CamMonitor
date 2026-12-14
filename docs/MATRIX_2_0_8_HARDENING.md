@@ -13,7 +13,7 @@ The corresponding APK is the one supplied for the static audit. Changes here are
 - The audio route no longer raises `STREAM_VOICE_CALL` automatically. User volume is preserved.
 - A connected headset/communication device is preferred; the built-in speaker is used only when no headset is available.
 - WebRTC echo cancellation remains enabled. Alfred's inspected `googEchoCancellation=false` setting is intentionally not copied.
-- Noise suppression is enabled for ambient capture and PTT as a first-pass mitigation. This can attenuate faint room sounds, so it must be A/B tested on real target phones before a production release.
+- Noise suppression remains off for ambient capture to preserve faint security-relevant room sounds; it remains on for PTT speech. Echo cancellation stays enabled in both profiles. Verify this trade-off on real target phones before a production release.
 - Automatic gain control remains disabled.
 - PTT half-duplex behavior, camera standby and wake-lock policy are not intentionally changed.
 - The PCM callback remains diagnostic-only: it samples input level and does not retain or modify audio content.
