@@ -489,7 +489,7 @@ fun ViewerModeScreen(
             if (senderId == targetCamera.deviceId) {
                 when (msg) {
                     is SignalingMessage.CameraWaking -> {
-                        if (msg.sid != attemptSid) return@collect
+                        if (msg.sid != null && msg.sid != attemptSid) return@collect
                         val elapsed = System.currentTimeMillis() - startTime
                         AppLogger.i("ViewerMode", "Received CameraWaking ACK from camera (+${elapsed}ms)")
                         msg.cameraName?.let { newName ->
@@ -499,7 +499,7 @@ fun ViewerModeScreen(
                         connectionProgress = connectionProgress.copy(isCameraWakingUp = true)
                     }
                     is SignalingMessage.Answer -> {
-                        if (msg.sid != attemptSid) return@collect
+                        if (msg.sid != null && msg.sid != attemptSid) return@collect
                         if (isRemoteDescriptionSet.get()) {
                             AppLogger.d("ViewerMode", "Ignoring duplicate Answer for active attempt (sid=$attemptSid)")
                             return@collect
@@ -581,14 +581,14 @@ fun ViewerModeScreen(
                         }, answerDesc)
                     }
                     is SignalingMessage.IceCandidate -> {
-                        if (msg.sid != attemptSid) return@collect
+                        if (msg.sid != null && msg.sid != attemptSid) return@collect
                         val typeMatch = Regex("typ\\s+(\\w+)").find(msg.sdp)?.groupValues?.getOrNull(1) ?: "unknown"
                         AppLogger.d("ViewerMode", "Received remote ICE candidate from camera: mid=${msg.sdpMid}, index=${msg.sdpMLineIndex}, type=$typeMatch")
                         val candidate = IceCandidate(msg.sdpMid, msg.sdpMLineIndex, msg.sdp)
                         webRtcManager.addRemoteIceCandidate(targetCamera.deviceId, candidate)
                     }
                     is SignalingMessage.Reject -> {
-                        if (msg.sid != attemptSid) return@collect
+                        if (msg.sid != null && msg.sid != attemptSid) return@collect
                         val elapsed = System.currentTimeMillis() - startTime
                         val sanitizedReason = sanitizeDeviceName(msg.reason, maxCodePoints = 64).ifEmpty { "REJECTED" }
                         AppLogger.w("ViewerMode", "Camera rejected connection (+${elapsed}ms): $sanitizedReason")
