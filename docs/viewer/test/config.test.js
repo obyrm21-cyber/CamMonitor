@@ -136,4 +136,14 @@ test("validateConfig rejects invalid broker, bitrate, lux, capacity, and URL set
   const badLux = clone();
   badLux.camera.nightMode.luxExit = badLux.camera.nightMode.luxEnter;
   assert.throws(() => validateConfig(badLux), /luxExit/);
+
+  const staticTurnPassword = clone();
+  staticTurnPassword.webrtc.iceServers = [
+    { urls: "turn:relay.example:3478", username: "embedded-user", credential: "embedded-password" }
+  ];
+  assert.throws(() => validateConfig(staticTurnPassword), /static ICE username\/credential is forbidden/);
+
+  const turnWithoutCredentials = clone();
+  turnWithoutCredentials.webrtc.iceServers = [{ urls: "turns:relay.example:443" }];
+  assert.throws(() => validateConfig(turnWithoutCredentials), /TURN URI requires runtime short-lived credentials/);
 });
