@@ -163,12 +163,20 @@ abstract class GenerateAppConfigTask : DefaultTask() {
         }
 
         val iceServersCode = iceServers.joinToString(",\n        ") { s ->
+            if (s.containsKey("username") || s.containsKey("credential")) {
+                throw GradleException(
+                    "[AppConfig Error] Static ICE username/credential is forbidden. " +
+                        "Use a short-lived credential broker; never compile TURN secrets into an APK."
+                )
+            }
             val urls = s.str("urls", "webrtc.iceServers[].urls")
-            val username = (s["username"] as? String)?.takeIf { it.isNotEmpty() }
-            val credential = (s["credential"] as? String)?.takeIf { it.isNotEmpty() }
-            val userArg = if (username != null) ktStr(username) else "null"
-            val credArg = if (credential != null) ktStr(credential) else "null"
-            "IceServerConfig(urls = ${ktStr(urls)}, username = $userArg, credential = $credArg)"
+            if (urls.startsWith("turn:", ignoreCase = true) || urls.startsWith("turns:", ignoreCase = true)) {
+                throw GradleException(
+                    "[AppConfig Error] TURN URLs require short-lived credentials from a runtime broker; " +
+                        "static TURN configuration is not supported in official builds."
+                )
+            }
+            "IceServerConfig(urls = ${ktStr(urls)})"
         }
 
         val repoUrl = "https://github.com/$githubOwner/$githubRepo"
@@ -189,9 +197,7 @@ abstract class GenerateAppConfigTask : DefaultTask() {
             |)
             |
             |data class IceServerConfig(
-            |    val urls: String,
-            |    val username: String? = null,
-            |    val credential: String? = null
+            |    val urls: String
             |)
             |
             |object AppConfig {
