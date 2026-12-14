@@ -1,6 +1,8 @@
 name: Matrix 8-9 interoperability validation
 
 on:
+  push:
+    branches: [fix/matrix-8-9-interop-ice-audio]
   pull_request:
     branches: [feature/matrix-audio-diagnostics]
     paths:
