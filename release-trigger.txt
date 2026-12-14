@@ -1,2 +1,1 @@
-Matrix 8 signed release build trigger.
-Audio engine hardening only: AEC on, ambient NS off, intercom NS on, AGC off, user volume preserved. Matrix 9 signaling changes excluded. 2026-12-15.
+Matrix 8 release trigger: restore the previously working runtime Metered TURN relay path while retaining the audio processing changes. Requires authenticated short-lived TURN credentials; no static TURN passwords. 2026-12-15.
