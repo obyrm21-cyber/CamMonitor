@@ -183,11 +183,10 @@ class WebRtcManager(private val context: Context) {
     private var viewerAudioTrack: AudioTrack? = null
     private var isPttActive = false
 
+    // Official client builds contain public STUN endpoints only. TURN credentials
+    // must be fetched at runtime from a trusted short-lived credential broker.
     private val iceServers = AppConfig.ICE_SERVERS.map { cfg ->
-        PeerConnection.IceServer.builder(cfg.urls).apply {
-            cfg.username?.let { setUsername(it) }
-            cfg.credential?.let { setPassword(it) }
-        }.createIceServer()
+        PeerConnection.IceServer.builder(cfg.urls).createIceServer()
     }
 
     init {
