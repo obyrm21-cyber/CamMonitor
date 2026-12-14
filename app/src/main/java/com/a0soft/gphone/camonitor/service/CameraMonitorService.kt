@@ -19,6 +19,7 @@ import com.a0soft.gphone.camonitor.config.AppConfig
 import com.a0soft.gphone.camonitor.data.model.ControlCommand
 import com.a0soft.gphone.camonitor.data.model.PairedDevice
 import com.a0soft.gphone.camonitor.data.model.SignalingMessage
+import com.a0soft.gphone.camonitor.data.security.CryptoUtils
 import com.a0soft.gphone.camonitor.data.security.ProtocolV2
 import com.a0soft.gphone.camonitor.data.security.SecurityRepository
 import com.a0soft.gphone.camonitor.log.AppLogger
@@ -559,11 +560,11 @@ class CameraMonitorService : Service() {
             when (message) {
                 is SignalingMessage.Offer -> {
                     AppLogger.i(tag, "Received WebRTC Offer from $senderId (SDP size: ${message.sdp.length} chars, sid=${message.sid})")
-                    handleRemoteOffer(senderId, message.sdp, message.sid)
+                    handleRemoteOffer(senderId, message.sdp, message.sid ?: CryptoUtils.generateSessionId())
                 }
                 is SignalingMessage.IceCandidate -> {
                     val activeSid = offerDedupTracker.activeSessionId(senderId)
-                    if (activeSid != null && activeSid != message.sid) {
+                    if (message.sid != null && activeSid != null && activeSid != message.sid) {
                         AppLogger.d(tag, "Ignoring ICE candidate from $senderId with stale sid=${message.sid} (active=$activeSid)")
                         return@collect
                     }

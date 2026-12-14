@@ -251,31 +251,31 @@ sealed class SignalingMessage {
 
     data class Offer(
         val sdp: String,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class Answer(
         val sdp: String,
         val cameraName: String? = null,
         val fps: Int? = null,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class IceCandidate(
         val sdpMid: String,
         val sdpMLineIndex: Int,
         val sdp: String,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class Reject(
         val reason: String,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class CameraWaking(
         val cameraName: String? = null,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     fun toJson(): String {
@@ -296,41 +296,45 @@ sealed class SignalingMessage {
             is Offer -> {
                 json.put("type", "OFFER")
                 json.put("sdp", sdp)
-                json.put("sid", sid)
+                sid?.let { json.put("sid", it) }
             }
             is Answer -> {
                 json.put("type", "ANSWER")
                 json.put("sdp", sdp)
                 cameraName?.let { json.put("cameraName", it) }
                 fps?.let { json.put("fps", it) }
-                json.put("sid", sid)
+                sid?.let { json.put("sid", it) }
             }
             is IceCandidate -> {
                 json.put("type", "ICE_CANDIDATE")
                 json.put("sdpMid", sdpMid)
                 json.put("sdpMLineIndex", sdpMLineIndex)
                 json.put("sdp", sdp)
-                json.put("sid", sid)
+                sid?.let { json.put("sid", it) }
             }
             is Reject -> {
                 json.put("type", "REJECT")
                 json.put("reason", reason)
-                json.put("sid", sid)
+                sid?.let { json.put("sid", it) }
             }
             is CameraWaking -> {
                 json.put("type", "CAMERA_WAKING")
                 cameraName?.let { json.put("cameraName", it) }
-                json.put("sid", sid)
+                sid?.let { json.put("sid", it) }
             }
         }
         return json.toString()
     }
 
     companion object {
-        private fun requireValidSid(json: JSONObject): String? {
+        private fun optionalValidSid(json: JSONObject): String? {
+            if (!json.has("sid")) return null
             val sid = json.optString("sid", "").trim()
             return sid.takeIf { ProtocolV2.SESSION_ID_REGEX.matches(it) }
         }
+
+        private fun hasInvalidSid(json: JSONObject, sid: String?): Boolean =
+            json.has("sid") && sid == null
 
         fun fromJson(jsonStr: String): SignalingMessage? {
             return try {
@@ -355,11 +359,13 @@ sealed class SignalingMessage {
                         )
                     }
                     "OFFER" -> {
-                        val sid = requireValidSid(json) ?: return null
+                        val sid = optionalValidSid(json)
+                        if (hasInvalidSid(json, sid)) return null
                         Offer(sdp = json.getString("sdp"), sid = sid)
                     }
                     "ANSWER" -> {
-                        val sid = requireValidSid(json) ?: return null
+                        val sid = optionalValidSid(json)
+                        if (hasInvalidSid(json, sid)) return null
                         val rawFps = if (json.has("fps") && !json.isNull("fps")) {
                             json.getInt("fps").takeIf { it in 0..240 }
                         } else null
@@ -371,7 +377,8 @@ sealed class SignalingMessage {
                         )
                     }
                     "ICE_CANDIDATE" -> {
-                        val sid = requireValidSid(json) ?: return null
+                        val sid = optionalValidSid(json)
+                        if (hasInvalidSid(json, sid)) return null
                         IceCandidate(
                             sdpMid = json.getString("sdpMid"),
                             sdpMLineIndex = json.getInt("sdpMLineIndex"),
@@ -380,11 +387,13 @@ sealed class SignalingMessage {
                         )
                     }
                     "REJECT" -> {
-                        val sid = requireValidSid(json) ?: return null
+                        val sid = optionalValidSid(json)
+                        if (hasInvalidSid(json, sid)) return null
                         Reject(reason = json.getString("reason").take(128), sid = sid)
                     }
                     "CAMERA_WAKING" -> {
-                        val sid = requireValidSid(json) ?: return null
+                        val sid = optionalValidSid(json)
+                        if (hasInvalidSid(json, sid)) return null
                         CameraWaking(
                             cameraName = json.optString("cameraName", "").takeIf { it.isNotEmpty() },
                             sid = sid
