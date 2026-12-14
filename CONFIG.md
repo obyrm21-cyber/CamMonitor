@@ -11,7 +11,7 @@ Because JSON does not support comments, this document explains every parameter, 
 | File | Tracked in Git | Role |
 |---|---|---|
 | `cammonitor.config.json` | Yes | Base default configuration used by official builds and CI. |
-| `cammonitor.local.json` | **No** (`.gitignore`) | Optional local override for private deployments (e.g., private MQTT broker, TURN username/credential, custom fork URL) without dirtying git or leaking secrets. |
+| `cammonitor.local.json` | **No** (`.gitignore`) | Optional local override for non-secret development settings (e.g., private MQTT broker or custom fork URL). Never put TURN credentials here: local overrides are compiled into APKs and copied into the static Web Viewer bundle. |
 
 ### Merge Rules (`cammonitor.local.json` → `cammonitor.config.json`)
 Both the Android Gradle generator and the Node.js Web sync script apply the exact same deep-merge algorithm:
@@ -98,8 +98,8 @@ Because `docs/viewer/` is served directly as zero-build static files on GitHub P
 
 | Key | Type | Default | Validation | Used By | Description |
 |---|---|---|---|---|---|
-| `webrtc.iceServers` | `array<object>` | Google public STUN (`stun.l.google.com:19302`, `stun1.l.google.com:19302`) | Non-empty array | Android (`WebRtcManager.kt`), Web (`webrtc.js`) | ICE server list passed to `PeerConnection` / `RTCPeerConnection`. Supports both STUN and TURN entries. |
-| `webrtc.iceServers[].urls` | `string` | `"stun:stun.l.google.com:19302"` | Non-empty | Android + Web | STUN or TURN URI (e.g., `stun:...`, `turn:...`, `turns:...`). |
+| `webrtc.iceServers` | `array<object>` | Google public STUN (`stun.l.google.com:19302`, `stun1.l.google.com:19302`) | Non-empty array | Android (`WebRtcManager.kt`), Web (`webrtc.js`) | ICE server list passed to `PeerConnection` / `RTCPeerConnection`. Official client bundles currently accept public STUN entries only. TURN must be supplied at runtime by a future server-side short-lived credential broker. |
+| `webrtc.iceServers[].urls` | `string` | `"stun:stun.l.google.com:19302"` | Non-empty | Android + Web | Public STUN URI (e.g., `stun:stun.l.google.com:19302`). Static TURN URIs are rejected until runtime credential brokering is implemented. |
 | `webrtc.iceServers[].username` | `string` *(optional)* | *(omitted)* | String if present | Android + Web | Optional TURN authentication username. Put private credentials in gitignored `cammonitor.local.json`. |
 | `webrtc.iceServers[].credential` | `string` *(optional)* | *(omitted)* | String if present | Android + Web | Optional TURN authentication password/secret. |
 | `webrtc.video.width` | `integer` | `1280` | `> 0` | Android (`WebRtcManager.kt`, `CameraXVideoCapturer.kt`), Web (`app.js` fallback aspect ratio) | Target capture width in pixels (landscape sensor space). |
@@ -158,7 +158,7 @@ Because `docs/viewer/` is served directly as zero-build static files on GitHub P
 
 ## 4. Example `cammonitor.local.json` Override
 
-To test a private broker and TURN server locally without modifying tracked files, create `cammonitor.local.json` at the repo root:
+To test a private broker locally without modifying tracked files, create `cammonitor.local.json` at the repo root. Do not add TURN credentials or TURN URLs: the build and Web sync validators reject static TURN configuration.
 
 ```json
 {
@@ -180,11 +180,7 @@ To test a private broker and TURN server locally without modifying tracked files
   "webrtc": {
     "iceServers": [
       { "urls": "stun:stun.l.google.com:19302" },
-      {
-        "urls": "turn:turn.example.com:3478",
-        "username": "cammonitor",
-        "credential": "replace-with-secret"
-      }
+      { "urls": "stun:stun1.l.google.com:19302" }
     ]
   }
 }
