@@ -17,7 +17,7 @@ internal data class MatrixAudioProcessingPolicy(
     companion object {
         fun ambientMonitor() = MatrixAudioProcessingPolicy(
             echoCancellation = true,
-            noiseSuppression = true,
+            noiseSuppression = false,
             automaticGainControl = false
         )
 
