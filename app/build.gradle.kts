@@ -107,6 +107,7 @@ abstract class GenerateAppConfigTask : DefaultTask() {
 
         val webrtc = merged.obj("webrtc")
         val iceServers = webrtc.listOfObj("iceServers", "webrtc.iceServers")
+        val turnCredentialUrl = (webrtc["turnCredentialUrl"] as? String)?.trim().orEmpty()
         val video = webrtc.obj("video", "webrtc.video")
         val videoWidth = video.posInt("width", "webrtc.video.width")
         val videoHeight = video.posInt("height", "webrtc.video.height")
@@ -226,6 +227,7 @@ abstract class GenerateAppConfigTask : DefaultTask() {
             |    val ICE_SERVERS: List<IceServerConfig> = listOf(
             |        $iceServersCode
             |    )
+            |    const val TURN_CREDENTIAL_URL: String = ${ktStr(turnCredentialUrl)}
             |    const val VIDEO_WIDTH: Int = $videoWidth
             |    const val VIDEO_HEIGHT: Int = $videoHeight
             |    const val VIDEO_TARGET_FPS: Int = $videoTargetFps
