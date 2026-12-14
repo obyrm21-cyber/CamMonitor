@@ -85,11 +85,16 @@ export function validateConfig(cfg) {
   }
   for (const [idx, s] of cfg.webrtc.iceServers.entries()) {
     assertNonEmptyString(s.urls, `webrtc.iceServers[${idx}].urls`);
-    if (s.username !== undefined && typeof s.username !== "string") {
-      throw new Error(`Invalid config: webrtc.iceServers[${idx}].username must be a string`);
+    if (Object.hasOwn(s, "username") || Object.hasOwn(s, "credential")) {
+      throw new Error(
+        `Invalid config: static ICE username/credential is forbidden at webrtc.iceServers[${idx}]. ` +
+        "Use a short-lived runtime credential broker; never publish TURN secrets in a browser bundle or APK."
+      );
     }
-    if (s.credential !== undefined && typeof s.credential !== "string") {
-      throw new Error(`Invalid config: webrtc.iceServers[${idx}].credential must be a string`);
+    if (/^turns?:/i.test(s.urls)) {
+      throw new Error(
+        `Invalid config: TURN URI requires runtime short-lived credentials at webrtc.iceServers[${idx}].`
+      );
     }
   }
   assertPositiveInt(cfg.webrtc?.video?.width, "webrtc.video.width");
@@ -156,12 +161,7 @@ export function buildWebConfigSubset(cfg) {
     wssPath: b.wssPath,
     primary: Boolean(b.primary)
   }));
-  const iceServers = cfg.webrtc.iceServers.map((s) => {
-    const entry = { urls: s.urls };
-    if (s.username) entry.username = s.username;
-    if (s.credential) entry.credential = s.credential;
-    return entry;
-  });
+  const iceServers = cfg.webrtc.iceServers.map((s) => ({ urls: s.urls }));
   return {
     project: {
       githubOwner: cfg.project.githubOwner,
