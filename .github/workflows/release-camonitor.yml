@@ -83,53 +83,52 @@ jobs:
           p.write_text(updated)
           PY
 
-      - name: Configure runtime Metered TURN credential endpoint
+      - name: Restore Matrix 8 Metered TURN servers
         shell: bash
         env:
-          TURN_CREDENTIAL_URL: ${{ secrets.METERED_TURN_CREDENTIAL_URL }}
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
         run: |
-          if [[ -z "$TURN_CREDENTIAL_URL" ]]; then
-            echo "Missing METERED_TURN_CREDENTIAL_URL; refusing to publish a STUN-only build."
+          if [[ -z "$TURN_USERNAME" || -z "$TURN_CREDENTIAL" ]]; then
+            echo "Missing old Matrix 8 Metered TURN secrets: METERED_TURN_USERNAME / METERED_TURN_CREDENTIAL"
             exit 1
           fi
           python3 - <<'PY'
           import json, os
           from pathlib import Path
-          from urllib.parse import urlparse, parse_qs
-          value = os.environ["TURN_CREDENTIAL_URL"].strip()
-          parsed = urlparse(value)
-          query = parse_qs(parsed.query)
-          if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".metered.live"):
-              raise SystemExit("TURN URL must be an HTTPS Metered endpoint.")
-          if parsed.path != "/api/v1/turn/credentials" or not query.get("apiKey") or query.get("secretKey"):
-              raise SystemExit("Expected Metered credential-scoped /api/v1/turn/credentials URL with apiKey, not account secretKey.")
+          username = os.environ["TURN_USERNAME"]
+          credential = os.environ["TURN_CREDENTIAL"]
+          urls = [
+              "stun:stun.l.google.com:19302",
+              "stun:stun1.l.google.com:19302",
+              "stun:stun.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80?transport=tcp",
+              "turn:global.relay.metered.ca:443",
+              "turns:global.relay.metered.ca:443?transport=tcp"
+          ]
+          servers = [{"urls": url, "username": username, "credential": credential}
+                     for url in urls if url.startswith(("turn:", "turns:"))]
+          servers = [{"urls": url} for url in urls if url.startswith("stun:")] + servers
           Path("cammonitor.local.json").write_text(
-              json.dumps({"webrtc": {"turnCredentialUrl": value}}),
+              json.dumps({"webrtc": {"iceServers": servers}}),
               encoding="utf-8"
           )
-          print("Runtime TURN credential endpoint configured; key value is not printed.")
+          print("Original Matrix 8 STUN/TURN server list restored; credentials are not printed.")
           PY
 
-      - name: Verify no static TURN credentials are embedded
+      - name: Verify restored TURN configuration
         shell: bash
         run: |
           python3 - <<'PY'
           import json
           from pathlib import Path
-          from urllib.parse import urlparse, parse_qs
-          config = json.loads(Path("cammonitor.config.json").read_text(encoding="utf-8"))
-          local = json.loads(Path("cammonitor.local.json").read_text(encoding="utf-8"))
-          for item in config["webrtc"]["iceServers"]:
-              if "username" in item or "credential" in item or item["urls"].lower().startswith(("turn:", "turns:")):
-                  raise SystemExit("Refusing to build: static TURN credentials are disabled")
-          endpoint = local.get("webrtc", {}).get("turnCredentialUrl", "")
-          parsed = urlparse(endpoint)
-          query = parse_qs(parsed.query)
-          if parsed.scheme != "https" or not (parsed.hostname or "").endswith(".metered.live"):
-              raise SystemExit("Runtime TURN endpoint is missing or invalid.")
-          if parsed.path != "/api/v1/turn/credentials" or not query.get("apiKey") or query.get("secretKey"):
-              raise SystemExit("Runtime TURN endpoint must use the credential-scoped API key.")
-          print("Matrix 8 will fetch short-lived authenticated TURN credentials at runtime; no TURN password is embedded.")
+          cfg = json.loads(Path("cammonitor.local.json").read_text(encoding="utf-8"))
+          servers = cfg.get("webrtc", {}).get("iceServers", [])
+          relays = [s for s in servers if s.get("urls", "").lower().startswith(("turn:", "turns:"))]
+          if len(relays) != 4 or any(not s.get("username") or not s.get("credential") for s in relays):
+              raise SystemExit("Matrix 8 TURN config is incomplete; refusing to publish.")
+          print("Verified: all four original authenticated TURN endpoints are present.")
           PY
 
       - name: Set up Java 17
