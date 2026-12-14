@@ -251,31 +251,31 @@ sealed class SignalingMessage {
 
     data class Offer(
         val sdp: String,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class Answer(
         val sdp: String,
         val cameraName: String? = null,
         val fps: Int? = null,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class IceCandidate(
         val sdpMid: String,
         val sdpMLineIndex: Int,
         val sdp: String,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class Reject(
         val reason: String,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     data class CameraWaking(
         val cameraName: String? = null,
-        val sid: String
+        val sid: String? = null
     ) : SignalingMessage()
 
     fun toJson(): String {
@@ -296,7 +296,7 @@ sealed class SignalingMessage {
             is Offer -> {
                 json.put("type", "OFFER")
                 json.put("sdp", sdp)
-                json.put("sid", sid)
+                sid?.let { json.put("sid", it) }
             }
             is Answer -> {
                 json.put("type", "ANSWER")
@@ -327,10 +327,14 @@ sealed class SignalingMessage {
     }
 
     companion object {
-        private fun requireValidSid(json: JSONObject): String? {
+        private fun optionalValidSid(json: JSONObject): String? {
+            if (!json.has("sid")) return null
             val sid = json.optString("sid", "").trim()
             return sid.takeIf { ProtocolV2.SESSION_ID_REGEX.matches(it) }
         }
+
+        private fun hasInvalidSid(json: JSONObject, sid: String?): Boolean =
+            json.has("sid") && sid == null
 
         fun fromJson(jsonStr: String): SignalingMessage? {
             return try {
@@ -355,7 +359,8 @@ sealed class SignalingMessage {
                         )
                     }
                     "OFFER" -> {
-                        val sid = requireValidSid(json) ?: return null
+                        val sid = optionalValidSid(json)
+                        if (hasInvalidSid(json, sid)) return null
                         Offer(sdp = json.getString("sdp"), sid = sid)
                     }
                     "ANSWER" -> {
