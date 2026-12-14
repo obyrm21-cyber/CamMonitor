@@ -5,6 +5,16 @@ concurrency:
   cancel-in-progress: true
 
 on:
+  push:
+    branches: [matrix8-audio-only-release]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "Specification.md"
+      - ".github/workflows/matrix-audio-validation.yml"
   pull_request:
     branches: [feature/cammonitor-201-autoupdate]
     paths:
