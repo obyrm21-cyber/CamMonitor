@@ -6,7 +6,7 @@ concurrency:
 
 on:
   push:
-    branches: [matrix8-audio-only-release, alfred-audio-lab-14safe]
+    branches: [matrix8-audio-only-release, alfred-audio-lab-14safe, alfred-audio-lab-agc]
     paths:
       - "app/**"
       - "gradle/**"
