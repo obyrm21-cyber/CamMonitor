@@ -3,3 +3,4 @@ Restore original Matrix 8 TURN ICE configuration
 Retry Matrix 8 TURN restoration build after Kotlin fixes
 
 Retry Matrix 8 TURN restoration after parity test alignment: 2026-12-14T23:33:16.508Z
+Camera-off signaling retry fix: 476c7ad54769d309be8bd2c29cb5d23d21fcd153
