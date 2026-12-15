@@ -32,7 +32,15 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
 
-      - name: Build debug APK for compile validation only
+      - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-# Validates the latest audio-only service and optional remote camera activation changes.
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CamMonitor-audio-camera-fix-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+# Unit tests, compile validation, and APK artifact for manual device testing.
