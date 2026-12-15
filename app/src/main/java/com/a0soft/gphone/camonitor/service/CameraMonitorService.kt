@@ -148,6 +148,7 @@ class CameraMonitorService : Service() {
     private val binder = LocalBinder()
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
+    private var signalingWifiLock: WifiManager.WifiLock? = null
 
     private val _streamingState = MutableStateFlow(CameraStreamingState.IDLE)
     @Suppress("unused")
@@ -318,6 +319,41 @@ class CameraMonitorService : Service() {
         }
     }
 
+    /**
+     * Keeps the Wi-Fi radio available for the low-bandwidth MQTT signaling socket
+     * while no viewer is connected. The high-performance lock is reserved for live
+     * media; standby uses the legacy FULL mode to avoid forcing low-latency radio
+     * operation continuously.
+     */
+    @Suppress("DEPRECATION")
+    private fun acquireSignalingWifiLock() {
+        if (signalingWifiLock?.isHeld == true) return
+        try {
+            val wifiManager = applicationContext.getSystemService(WifiManager::class.java)
+            signalingWifiLock = wifiManager.createWifiLock(
+                WifiManager.WIFI_MODE_FULL,
+                "CamMonitor:SignalingWifiLock"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            AppLogger.d(tag, "Standby signaling WifiLock acquired")
+        } catch (e: Exception) {
+            AppLogger.w(tag, "Failed acquiring standby signaling WifiLock: ${e.message}")
+        }
+    }
+
+    private fun releaseSignalingWifiLock() {
+        if (signalingWifiLock?.isHeld == true) {
+            try {
+                signalingWifiLock?.release()
+                AppLogger.d(tag, "Standby signaling WifiLock released")
+            } catch (e: Exception) {
+                AppLogger.w(tag, "Failed releasing standby signaling WifiLock: ${e.message}")
+            }
+        }
+    }
+
     @Suppress("InlinedApi")
     private fun startForegroundServiceNotification() {
         val notification: Notification = NotificationCompat.Builder(this, CamMonitorApp.NOTIFICATION_CHANNEL_ID)
@@ -361,6 +397,7 @@ class CameraMonitorService : Service() {
             return
         }
         isStreamingActive = true
+        acquireSignalingWifiLock()
         _streamingState.value = CameraStreamingState.WAITING_FOR_VIEWERS
         updateNotification(
             getString(
@@ -402,6 +439,7 @@ class CameraMonitorService : Service() {
         viewersCountJob = serviceScope.launch {
             app.webRtcManager.activeViewersCount.collect { count ->
                 if (count > 0) {
+                    releaseSignalingWifiLock()
                     acquireWifiLock()
                     _streamingState.value = CameraStreamingState.STREAMING
                     updateNotification(
@@ -415,6 +453,7 @@ class CameraMonitorService : Service() {
                 } else if (_streamingState.value == CameraStreamingState.STREAMING ||
                     _streamingState.value == CameraStreamingState.WAITING_FOR_VIEWERS) {
                     releaseWifiLock()
+                    acquireSignalingWifiLock()
                     _streamingState.value = CameraStreamingState.WAITING_FOR_VIEWERS
                     updateNotification(
                         getString(
@@ -435,6 +474,7 @@ class CameraMonitorService : Service() {
         if (!isStreamingActive) return
         isStreamingActive = false
         releaseWifiLock()
+        releaseSignalingWifiLock()
         signalingJob?.cancel()
         signalingJob = null
         signalingClientJob?.cancel()
