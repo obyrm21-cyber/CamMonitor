@@ -1,4 +1,4 @@
-name: Standby Wi-Fi lock validation
+name: Audio-only camera permission validation
 
 on:
   push:
@@ -34,3 +34,5 @@ jobs:
 
       - name: Build debug APK for compile validation only
         run: gradle --no-daemon assembleDebug
+
+# Validates the latest audio-only service and optional remote camera activation changes.
