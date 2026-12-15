@@ -646,11 +646,25 @@ class CameraMonitorService : Service() {
         // A fresh connection is a fresh chance for the camera pipeline.
         resetCameraRecovery()
 
-        // Only report a waking camera when the user has explicitly enabled it.
-        // An intentionally disabled camera is an audio/standby state, not a camera
-        // that is waking up; CAMERA_WAKING makes viewers back off Offer retries.
-        val isWakingSensor = isCameraEnabledByUser &&
-            (_streamingState.value == CameraStreamingState.PAUSED_INACTIVITY ||
+        // A validated Offer from a paired viewer is the trigger for camera activation.
+        // Android still requires the CAMERA runtime permission; if it is absent, keep
+        // the existing audio-only path instead of blocking the WebRTC connection.
+        val cameraWasEnabledBeforeOffer = isCameraEnabledByUser
+        val hasCameraPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (hasCameraPermission && !isCameraEnabledByUser) {
+            AppLogger.i(tag, "Authorized viewer Offer received; automatically enabling camera")
+            setCameraEnabled(true)
+        } else if (!hasCameraPermission) {
+            AppLogger.w(tag, "Authorized viewer Offer received without CAMERA permission; continuing audio-only")
+        }
+
+        // Notify the viewer when the camera is expected to wake for this connection.
+        val isWakingSensor = hasCameraPermission &&
+            (!cameraWasEnabledBeforeOffer ||
+                _streamingState.value == CameraStreamingState.PAUSED_INACTIVITY ||
                 !app.webRtcManager.isCameraCaptureActive)
         if (isWakingSensor) {
             AppLogger.i(tag, "Sending immediate CameraWaking ACK to $senderId while enabled sensor initializes")
