@@ -7,7 +7,7 @@ package com.a0soft.gphone.camonitor.data.webrtc
  *
  * Noise suppression is enabled for both profiles to improve speech intelligibility in noisy rooms.
  * It can suppress very faint environmental sounds, so this is a test profile to validate on the
- * target phones. AGC remains off initially to avoid pumping room noise and feedback.
+ * target phones. AGC is enabled in this isolated comparison profile; it may raise background noise or cause pumping.
  */
 internal data class MatrixAudioProcessingPolicy(
     val echoCancellation: Boolean,
@@ -18,13 +18,13 @@ internal data class MatrixAudioProcessingPolicy(
         fun ambientMonitor() = MatrixAudioProcessingPolicy(
             echoCancellation = true,
             noiseSuppression = true,
-            automaticGainControl = false
+            automaticGainControl = true
         )
 
         fun intercom() = MatrixAudioProcessingPolicy(
             echoCancellation = true,
             noiseSuppression = true,
-            automaticGainControl = false
+            automaticGainControl = true
         )
     }
 }
