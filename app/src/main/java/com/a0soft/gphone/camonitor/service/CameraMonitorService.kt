@@ -161,6 +161,15 @@ class CameraMonitorService : Service() {
     @Volatile private var isCameraEnabledByUser = false
 
     fun setCameraEnabled(enabled: Boolean) {
+        val hasCameraPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (enabled && !hasCameraPermission) {
+            AppLogger.w(tag, "Remote camera activation ignored: CAMERA permission is not granted")
+            updateNotification(getString(R.string.notification_camera_off))
+            return
+        }
         isCameraEnabledByUser = enabled
         val manager = CamMonitorApp.instance.webRtcManager
         if (enabled) {
@@ -202,12 +211,10 @@ class CameraMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppLogger.i(tag, "CameraMonitorService onStartCommand (intent=${intent != null}, isStreamingActive=$isStreamingActive)")
-        val hasCam = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
         val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!hasCam || !hasMic) {
-            AppLogger.w(tag, "Missing CAMERA or RECORD_AUDIO permission in onStartCommand; stopping service")
+        if (!hasMic) {
+            AppLogger.w(tag, "Missing RECORD_AUDIO permission in onStartCommand; stopping audio streaming service")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -327,12 +334,16 @@ class CameraMonitorService : Service() {
             .setOngoing(true)
             .build()
 
+        val hasCameraPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                if (hasCameraPermission) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
             startForeground(1001, notification, type)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-            startForeground(1001, notification, type)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasCameraPermission) {
+            startForeground(1001, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         } else {
             startForeground(1001, notification)
         }
