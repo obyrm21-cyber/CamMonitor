@@ -162,6 +162,15 @@ class CameraMonitorService : Service() {
     @Volatile private var isCameraEnabledByUser = false
 
     fun setCameraEnabled(enabled: Boolean) {
+        val hasCameraPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (enabled && !hasCameraPermission) {
+            AppLogger.w(tag, "Remote camera activation ignored: CAMERA permission is not granted")
+            updateNotification(getString(R.string.notification_camera_off))
+            return
+        }
         isCameraEnabledByUser = enabled
         val manager = CamMonitorApp.instance.webRtcManager
         if (enabled) {
@@ -203,12 +212,10 @@ class CameraMonitorService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppLogger.i(tag, "CameraMonitorService onStartCommand (intent=${intent != null}, isStreamingActive=$isStreamingActive)")
-        val hasCam = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
         val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!hasCam || !hasMic) {
-            AppLogger.w(tag, "Missing CAMERA or RECORD_AUDIO permission in onStartCommand; stopping service")
+        if (!hasMic) {
+            AppLogger.w(tag, "Missing RECORD_AUDIO permission in onStartCommand; stopping audio streaming service")
             stopSelf()
             return START_NOT_STICKY
         }
