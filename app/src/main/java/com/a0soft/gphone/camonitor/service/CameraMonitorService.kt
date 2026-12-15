@@ -334,12 +334,16 @@ class CameraMonitorService : Service() {
             .setOngoing(true)
             .build()
 
+        val hasCameraPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                if (hasCameraPermission) ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA else 0
             startForeground(1001, notification, type)
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val type = ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
-            startForeground(1001, notification, type)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasCameraPermission) {
+            startForeground(1001, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         } else {
             startForeground(1001, notification)
         }
