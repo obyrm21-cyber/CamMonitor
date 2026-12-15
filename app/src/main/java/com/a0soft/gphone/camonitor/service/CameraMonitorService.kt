@@ -635,11 +635,14 @@ class CameraMonitorService : Service() {
         // A fresh connection is a fresh chance for the camera pipeline.
         resetCameraRecovery()
 
-        // Fast pre-answer ACK when camera sensor is sleeping/inactive so viewer knows camera is waking up
-        val isWakingSensor = _streamingState.value == CameraStreamingState.PAUSED_INACTIVITY ||
-            !app.webRtcManager.isCameraCaptureActive
+        // Only report a waking camera when the user has explicitly enabled it.
+        // An intentionally disabled camera is an audio/standby state, not a camera
+        // that is waking up; CAMERA_WAKING makes viewers back off Offer retries.
+        val isWakingSensor = isCameraEnabledByUser &&
+            (_streamingState.value == CameraStreamingState.PAUSED_INACTIVITY ||
+                !app.webRtcManager.isCameraCaptureActive)
         if (isWakingSensor) {
-            AppLogger.i(tag, "Sending immediate CameraWaking ACK to $senderId while sensor initializes")
+            AppLogger.i(tag, "Sending immediate CameraWaking ACK to $senderId while enabled sensor initializes")
             sendSignalingMessageToViewer(
                 senderId,
                 SignalingMessage.CameraWaking(cameraName = app.securityRepository.getDeviceName(), sid = sid)
