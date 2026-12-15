@@ -198,12 +198,12 @@ class WebRtcManager(private val context: Context) {
 
     private fun createAudioDeviceModule(): JavaAudioDeviceModule {
         val builder = JavaAudioDeviceModule.builder(context)
-            // Match the camera/intercom voice path explicitly instead of relying on library defaults.
-            .setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
+            // Alfred-compatible capture path: raw MIC input with WebRTC software AEC/NS; avoid double AEC.
+            .setAudioSource(MediaRecorder.AudioSource.MIC)
             .setAudioFormat(AudioFormat.ENCODING_PCM_16BIT)
             .setUseStereoInput(false)
             .setUseStereoOutput(false)
-            .setUseHardwareAcousticEchoCanceler(true)
+            .setUseHardwareAcousticEchoCanceler(false)
             .setUseHardwareNoiseSuppressor(false)
             // Android 8+ low-latency mode affects AudioTrack playout, not microphone capture.
             .setUseLowLatency(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -264,7 +264,7 @@ class WebRtcManager(private val context: Context) {
             AppLogger.i(
                 tag,
                 "AudioDeviceModule ready: hardwareAecSupported=${JavaAudioDeviceModule.isBuiltInAcousticEchoCancelerSupported()}, " +
-                    "hardwareNsSupported=${JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()}, hardwareNsEnabled=false, input=mono/PCM16, " +
+                    "hardwareNsSupported=${JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported()}, hardwareAecEnabled=false, hardwareNsEnabled=false, input=mono/PCM16, " +
                     "outputLowLatency=${Build.VERSION.SDK_INT >= Build.VERSION_CODES.O}"
             )
         }
@@ -283,8 +283,8 @@ class WebRtcManager(private val context: Context) {
         AppLogger.i(
             tag,
             "Audio processing profile=${if (intercom) "PTT_INTERCOM" else "AMBIENT_MONITOR"}, " +
-                "hardwareAECAvailable=$hardwareAecAvailable, hardwareNSAvailable=$hardwareNsAvailable, hardwareNSRequested=false, " +
-                "requestedAEC=${policy.echoCancellation}, requestedNS=${policy.noiseSuppression}, softwareAGC=false"
+                "hardwareAECAvailable=$hardwareAecAvailable, hardwareAecEnabled=false, hardwareNSAvailable=$hardwareNsAvailable, hardwareNSRequested=false, " +
+                "softwareAEC=${policy.echoCancellation}, softwareNS=${policy.noiseSuppression}, softwareAGC=${policy.automaticGainControl}"
         )
         return MediaConstraints().apply {
             mandatory.add(
