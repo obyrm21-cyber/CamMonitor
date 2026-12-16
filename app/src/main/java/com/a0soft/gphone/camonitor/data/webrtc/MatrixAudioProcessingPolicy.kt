@@ -5,9 +5,9 @@ package com.a0soft.gphone.camonitor.data.webrtc
  * The camera endpoint plays received PTT audio through its speaker while its ambient
  * microphone remains active, so echo cancellation stays enabled on that capture path.
  *
- * Ambient software noise suppression is enabled in this isolated audio candidate to
- * improve speech intelligibility. It may suppress faint environmental sounds and must
- * be validated on the target phones. AGC remains off to avoid pumping room noise.
+ * Ambient software noise suppression and WebRTC software AGC are enabled in this
+ * isolated audio candidate. NS may suppress faint environmental sounds; AGC can raise
+ * quiet speech but may also raise the room-noise floor. Validate both on target phones.
  */
 internal data class MatrixAudioProcessingPolicy(
     val echoCancellation: Boolean,
@@ -18,7 +18,7 @@ internal data class MatrixAudioProcessingPolicy(
         fun ambientMonitor() = MatrixAudioProcessingPolicy(
             echoCancellation = true,
             noiseSuppression = true,
-            automaticGainControl = false
+            automaticGainControl = true
         )
 
         fun intercom() = MatrixAudioProcessingPolicy(
