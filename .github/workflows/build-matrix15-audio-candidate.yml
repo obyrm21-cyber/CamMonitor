@@ -129,6 +129,16 @@ jobs:
           cp app/build/outputs/apk/release/*.apk Matrix8-2.0.15.apk
           sha256sum Matrix8-2.0.15.apk > Matrix8-2.0.15.apk.sha256
 
+      - name: Upload signed APK for two-device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Matrix8-2.0.15-Alfred-Audio-Candidate
+          path: |
+            Matrix8-2.0.15.apk
+            Matrix8-2.0.15.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Publish Matrix 15 release for Check Updates
         if: github.event_name == 'push'
         env:
