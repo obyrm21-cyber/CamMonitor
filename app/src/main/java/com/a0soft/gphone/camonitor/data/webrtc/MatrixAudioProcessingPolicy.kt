@@ -1,13 +1,17 @@
 package com.a0soft.gphone.camonitor.data.webrtc
 
 /**
- * Processing is selected for the microphone that is physically near the loudspeaker.
- * The camera endpoint plays received PTT audio through its speaker while its ambient
- * microphone remains active, so echo cancellation stays enabled on that capture path.
+ * Capture processing for Matrix's two microphone paths.
  *
- * Noise suppression is enabled for both profiles as a conservative first-pass echo/noise
- * mitigation. It can reduce faint environmental sounds; validate against the device matrix
- * before changing this default. AGC remains off to avoid pumping room noise and feedback.
+ * The ambient camera microphone remains open while the camera endpoint plays received
+ * audio through its speaker. Keep echo cancellation enabled and enable software noise
+ * suppression to reduce steady room noise and residual echo. Hardware NS stays disabled
+ * in JavaAudioDeviceModule so the same signal is not passed through two NS stages.
+ *
+ * AGC deliberately remains off: automatic gain can pump background noise and make
+ * speaker-to-microphone feedback more noticeable. Alfred's private AudioRecord
+ * implementation is not copied; only the independently validated processing goals
+ * are applied to WebRTC's supported Android audio path.
  */
 internal data class MatrixAudioProcessingPolicy(
     val echoCancellation: Boolean,
@@ -17,7 +21,7 @@ internal data class MatrixAudioProcessingPolicy(
     companion object {
         fun ambientMonitor() = MatrixAudioProcessingPolicy(
             echoCancellation = true,
-            noiseSuppression = false,
+            noiseSuppression = true,
             automaticGainControl = false
         )
 
