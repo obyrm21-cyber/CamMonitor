@@ -1,0 +1,157 @@
+name: Build Matrix 18 from Matrix 14 baseline (AGC audio candidate)
+
+on:
+  push:
+    branches: [matrix18-agc-audio-candidate]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/build-matrix18-agc-audio-candidate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-build-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Matrix 14-based candidate
+        uses: actions/checkout@v4
+        with:
+          ref: matrix18-agc-audio-candidate
+          fetch-depth: 0
+
+      - name: Validate release signing and existing TURN secrets
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
+        run: |
+          for item in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD TURN_USERNAME TURN_CREDENTIAL; do
+            if [[ -z "${!item}" ]]; then
+              echo "Missing required repository secret: $item"
+              exit 1
+            fi
+          done
+
+      - name: Configure the existing Matrix 14 release signing key
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE" | base64 --decode > keystore/release.keystore
+          cat > keystore.properties <<EOF
+          storeFile=keystore/release.keystore
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Set candidate version to 2.0.18
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/build.gradle.kts")
+          source = p.read_text()
+          updated, count = re.subn(r'val appVersionName = "[^"]+"',
+                                   'val appVersionName = "2.0.18"', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not set candidate version")
+          p.write_text(updated)
+          PY
+
+      - name: Restore the exact Matrix 14 STUN/TURN endpoint list
+        shell: bash
+        env:
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          username = os.environ["TURN_USERNAME"]
+          credential = os.environ["TURN_CREDENTIAL"]
+          urls = [
+              "stun:stun.l.google.com:19302",
+              "stun:stun1.l.google.com:19302",
+              "stun:stun.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80?transport=tcp",
+              "turn:global.relay.metered.ca:443",
+              "turns:global.relay.metered.ca:443?transport=tcp"
+          ]
+          servers = [{"urls": url} for url in urls if url.startswith("stun:")]
+          servers += [{"urls": url, "username": username, "credential": credential}
+                      for url in urls if url.startswith(("turn:", "turns:"))]
+          Path("cammonitor.local.json").write_text(
+              json.dumps({"webrtc": {"iceServers": servers}}), encoding="utf-8")
+          print("Matrix 14 endpoint list restored; credentials are not printed.")
+          PY
+
+      - name: Verify TURN endpoint structure matches Matrix 14
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          cfg = json.loads(Path("cammonitor.local.json").read_text(encoding="utf-8"))
+          servers = cfg.get("webrtc", {}).get("iceServers", [])
+          urls = [s.get("urls", "") for s in servers]
+          expected = [
+              "stun:stun.l.google.com:19302",
+              "stun:stun1.l.google.com:19302",
+              "stun:stun.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80?transport=tcp",
+              "turn:global.relay.metered.ca:443",
+              "turns:global.relay.metered.ca:443?transport=tcp"
+          ]
+          if urls != expected:
+              raise SystemExit("TURN endpoint list differs from Matrix 14; refusing to build.")
+          relays = [s for s in servers if s.get("urls", "").startswith(("turn:", "turns:"))]
+          if any(not s.get("username") or not s.get("credential") for s in relays):
+              raise SystemExit("TURN credentials missing; refusing to build.")
+          print("Verified: endpoint list and credential fields match Matrix 14.")
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Build signed release APK
+        run: gradle --no-daemon assembleRelease
+
+      - name: Prepare APK and checksum
+        shell: bash
+        run: |
+          cp app/build/outputs/apk/release/*.apk Matrix18-2.0.18.apk
+          sha256sum Matrix18-2.0.18.apk > Matrix18-2.0.18.apk.sha256
+
+      - name: Upload candidate APK (no public release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Matrix18-2.0.18-Matrix14-AgcAudio-Candidate
+          path: |
+            Matrix18-2.0.18.apk
+            Matrix18-2.0.18.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
