@@ -1,0 +1,152 @@
+name: Build and publish Matrix 16 Alfred-inspired audio candidate
+
+on:
+  push:
+    branches: [matrix16-14safe-audio]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/build-matrix16-14safe-audio.yml"
+  pull_request:
+    branches: [matrix8-audio-only-release]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/build-matrix16-14safe-audio.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test-build-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the isolated candidate branch
+        uses: actions/checkout@v4
+        with:
+          ref: matrix16-14safe-audio
+          fetch-depth: 0
+
+      - name: Validate required release and TURN secrets
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
+        run: |
+          for item in KEYSTORE STORE_PASSWORD KEY_ALIAS KEY_PASSWORD TURN_USERNAME TURN_CREDENTIAL; do
+            if [[ -z "${!item}" ]]; then
+              echo "Missing required repository secret: $item"
+              exit 1
+            fi
+          done
+
+      - name: Configure the existing release signing key
+        shell: bash
+        env:
+          KEYSTORE: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE" | base64 --decode > keystore/release.keystore
+          cat > keystore.properties <<EOF
+          storeFile=keystore/release.keystore
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Set candidate version to 2.0.16
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("app/build.gradle.kts")
+          source = p.read_text()
+          updated, count = re.subn(r'val appVersionName = "[^"]+"',
+                                   'val appVersionName = "2.0.16"', source, count=1)
+          if count != 1:
+              raise SystemExit("Could not set candidate version")
+          p.write_text(updated)
+          PY
+
+      - name: Restore the existing Matrix 8 TURN relay configuration
+        shell: bash
+        env:
+          TURN_USERNAME: ${{ secrets.METERED_TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.METERED_TURN_CREDENTIAL }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          username = os.environ["TURN_USERNAME"]
+          credential = os.environ["TURN_CREDENTIAL"]
+          urls = [
+              "stun:stun.l.google.com:19302",
+              "stun:stun1.l.google.com:19302",
+              "stun:stun.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80",
+              "turn:global.relay.metered.ca:80?transport=tcp",
+              "turn:global.relay.metered.ca:443",
+              "turns:global.relay.metered.ca:443?transport=tcp"
+          ]
+          servers = [{"urls": url} for url in urls if url.startswith("stun:")]
+          servers += [{"urls": url, "username": username, "credential": credential}
+                      for url in urls if url.startswith(("turn:", "turns:"))]
+          Path("cammonitor.local.json").write_text(
+              json.dumps({"webrtc": {"iceServers": servers}}), encoding="utf-8")
+          print("Existing STUN/TURN endpoint list restored; secrets are not printed.")
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Run unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Build signed release APK
+        run: gradle --no-daemon assembleRelease
+
+      - name: Prepare APK and checksum
+        shell: bash
+        run: |
+          cp app/build/outputs/apk/release/*.apk Matrix16-2.0.16.apk
+          sha256sum Matrix16-2.0.16.apk > Matrix16-2.0.16.apk.sha256
+
+      - name: Upload signed APK for two-device testing
+        uses: actions/upload-artifact@v4
+        with:
+          name: Matrix16-2.0.16-Alfred-Audio-Candidate
+          path: |
+            Matrix16-2.0.16.apk
+            Matrix16-2.0.16.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish Matrix 16 release for Check Updates
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.0.16 Matrix16-2.0.16.apk Matrix16-2.0.16.apk.sha256 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "Matrix 16 2.0.16 — Alfred-inspired Audio" \
+            --generate-notes \
+            --latest
