@@ -1,19 +1,29 @@
-name: Matrix 15 Alfred-inspired audio candidate
+name: Build and publish Matrix 15 Alfred-inspired audio candidate
 
 on:
+  push:
+    branches: [matrix15-alfred-audio-test]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/build-matrix15-audio-candidate.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  test-and-build:
+  test-build-release:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out the selected candidate branch
+      - name: Check out the isolated candidate branch
         uses: actions/checkout@v4
         with:
           ref: matrix15-alfred-audio-test
+          fetch-depth: 0
 
       - name: Validate required release and TURN secrets
         shell: bash
@@ -104,10 +114,19 @@ jobs:
       - name: Build signed release APK
         run: gradle --no-daemon assembleRelease
 
-      - name: Verify APK and publish as a test artifact only
-        uses: actions/upload-artifact@v4
-        with:
-          name: Matrix8-2.0.15-Alfred-Audio-Candidate
-          path: app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Prepare APK and checksum
+        shell: bash
+        run: |
+          cp app/build/outputs/apk/release/*.apk Matrix8-2.0.15.apk
+          sha256sum Matrix8-2.0.15.apk > Matrix8-2.0.15.apk.sha256
+
+      - name: Publish Matrix 15 release for Check Updates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.0.15 Matrix8-2.0.15.apk Matrix8-2.0.15.apk.sha256 \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "Matrix 8 2.0.15 — Alfred-inspired Audio" \
+            --generate-notes \
+            --latest
