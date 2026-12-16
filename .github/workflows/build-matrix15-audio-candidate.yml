@@ -10,6 +10,15 @@ on:
       - "settings.gradle.kts"
       - "build.gradle.kts"
       - ".github/workflows/build-matrix15-audio-candidate.yml"
+  pull_request:
+    branches: [matrix8-audio-only-release]
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "gradle.properties"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/build-matrix15-audio-candidate.yml"
   workflow_dispatch:
 
 permissions:
@@ -121,6 +130,7 @@ jobs:
           sha256sum Matrix8-2.0.15.apk > Matrix8-2.0.15.apk.sha256
 
       - name: Publish Matrix 15 release for Check Updates
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
