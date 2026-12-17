@@ -88,7 +88,7 @@ jobs:
           print("Verified: 4 authenticated Metered TURN endpoints. Credentials are not printed.")
           PY
 
-      - name: Set test version 2.0.17
+      - name: Set test version 3.0.1
         shell: bash
         run: |
           python3 - <<'PY'
@@ -96,7 +96,7 @@ jobs:
           import re
           p = Path("app/build.gradle.kts")
           s = p.read_text()
-          s, n = re.subn(r'val appVersionName = "[^"]+"', 'val appVersionName = "2.0.17"', s, count=1)
+          s, n = re.subn(r'val appVersionName = "[^"]+"', 'val appVersionName = "3.0.1"', s, count=1)
           if n != 1:
               raise SystemExit("Could not set app version")
           p.write_text(s)
@@ -121,15 +121,15 @@ jobs:
 
       - name: Prepare APK and checksum
         run: |
-          cp app/build/outputs/apk/release/*.apk Matrix16-2.0.17-MeteredTURN.apk
-          sha256sum Matrix16-2.0.17-MeteredTURN.apk > Matrix16-2.0.17-MeteredTURN.apk.sha256
+          cp app/build/outputs/apk/release/*.apk Camonitor-v3.0.1-MeteredTURN.apk
+          sha256sum Camonitor-v3.0.1-MeteredTURN.apk > Camonitor-v3.0.1-MeteredTURN.apk.sha256
 
       - name: Upload signed test APK
         uses: actions/upload-artifact@v4
         with:
-          name: Matrix16-2.0.17-MeteredTURN
+          name: Camonitor-v3.0.1-MeteredTURN
           path: |
-            Matrix16-2.0.17-MeteredTURN.apk
-            Matrix16-2.0.17-MeteredTURN.apk.sha256
+            Camonitor-v3.0.1-MeteredTURN.apk
+            Camonitor-v3.0.1-MeteredTURN.apk.sha256
           if-no-files-found: error
           retention-days: 14

@@ -63,7 +63,7 @@ CamMonitor は、使っていない Android スマートフォンを、アカウ
 CamMonitor は GitHub Releases を通じてスタンドアロン APK として配布されており、Google Play アカウントやサードパーティのクラウドサービスは不要です。
 
 1. **APK のダウンロード:**
-   - カメラ側とビューアー側の両方のスマートフォンで [**GitHub Releases**](https://github.com/samlu/CamMonitor/releases/latest) にアクセスします。
+   - カメラ側とビューアー側の両方のスマートフォンで [**GitHub Releases**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest) にアクセスします。
    - **Assets** セクションから最新バージョンの `Camonitor-vX.Y.Z.apk` ファイルをダウンロードします。
 2. **Android へのインストール:**
    - ブラウザのダウンロード履歴またはファイルマネージャーから、ダウンロードした `.apk` ファイルを開きます。

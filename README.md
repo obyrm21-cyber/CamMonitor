@@ -63,7 +63,7 @@ CamMonitor turns your spare Android phone into a private, zero-account home secu
 CamMonitor is distributed as a standalone APK via GitHub Releases with no Google Play account or cloud dependencies required.
 
 1. **Download the APK**:
-   - Open [**GitHub Releases**](https://github.com/samlu/CamMonitor/releases/latest) in your browser on both your Camera phone and your Viewer phone.
+   - Open [**GitHub Releases**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest) in your browser on both your Camera phone and your Viewer phone.
    - Download the latest `Camonitor-vX.Y.Z.apk` file from the **Assets** section.
 2. **Install on Android**:
    - Open the downloaded `.apk` file from your browser's download manager or a file manager app.

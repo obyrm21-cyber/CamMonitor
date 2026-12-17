@@ -9,7 +9,7 @@ CamMonitor is a peer-to-peer camera monitoring Android application running acros
 * **Testability & Quality Assurance:** Architected for 100% deterministic testability with interface-driven abstraction layers, fake implementations, Coroutine `TestDispatcher` time control, and comprehensive Unit, Integration, and Compose UI test suites.
 * **Platform & SDK Targets:**
   * **Application ID / Package Name:** `com.a0soft.gphone.camonitor`
-  * **Current App Version:** `2.0.0` (`versionCode = 200000099`, Protocol v2 — breaking upgrade from v1.x)
+  * **Current App Version:** `3.0.1` (`versionCode = 300000199`, Protocol v2 — breaking upgrade from v1.x)
   * **Minimum SDK (`minSdk`):** `28` (Android 9 Pie)
   * **Target SDK (`targetSdk`):** `37` (Android 17)
   * **Compile SDK (`compileSdk`):** `37`
@@ -39,7 +39,7 @@ CamMonitor is a private, zero-account, peer-to-peer encrypted home surveillance 
   * `CameraMonitorService.kt` keeps streaming active in the background with a partial `WakeLock`. `WifiLock` is managed dynamically: acquired in low-latency mode (`WIFI_MODE_FULL_LOW_LATENCY` / `WIFI_MODE_FULL_HIGH_PERF`) only during active WebRTC streaming with $\ge 1$ connected viewer, and released during standby/inactivity (0 viewers) so the Wi-Fi radio can enter standard power-saving DTIM sleep while receiving MQTT keepalive pings.
 * **Background Tasks & Update Engine:**
   * **Android Jetpack WorkManager 2.10.0** (`androidx.work:work-runtime-ktx`) for resilient 24-hour periodic background tasks surviving app terminations and device reboots.
-  * Direct GitHub Releases REST API check (`/repos/samlu/CamMonitor/releases/latest`) with pure Kotlin SemVer comparison.
+  * Direct GitHub Releases REST API check (`/repos/obyrm21-cyber/CamMonitor/releases/latest`) with pure Kotlin SemVer comparison.
   * Status bar system notifications when a new release is detected while the app is in the background or closed.
 
 ### 1.2 Directory & File Map
@@ -632,7 +632,7 @@ Every v2 signaling envelope published on the public MQTT broker carries **zero p
 * **Header Branding:**
   * App Icon: Layered vector squircle (96dp, dark background `#121212` with cyan/emerald foreground).
   * App Title: `"CamMonitor"` (HeadlineMedium, bold).
-  * Version String: `"Version 2.0.0"` (`BuildConfig.VERSION_NAME`, BodyLarge, muted outline color).
+  * Version String: `"Version 3.0.1"` (`BuildConfig.VERSION_NAME`, BodyLarge, muted outline color).
   * **Check for Updates Action (`FilledTonalButton`):**
     * Allows users to manually query GitHub Releases on demand.
     * Icon: `Icons.Default.Refresh` or a 16dp `CircularProgressIndicator` while checking.
@@ -960,7 +960,7 @@ CamMonitor is distributed as a standalone APK via GitHub Releases. To keep users
   * Pre-release versions (`1.0.8-alpha`) have lower precedence than normal releases (`1.0.8`).
 
 ### 9.3 Release Checker, URL Allowlist & Release R8 Hardening
-* Endpoint: `https://api.github.com/repos/samlu/CamMonitor/releases/latest`
+* Endpoint: `https://api.github.com/repos/obyrm21-cyber/CamMonitor/releases/latest`
 * Headers: `Accept: application/vnd.github+json`, `User-Agent: CamMonitor-Android/<version>`.
 * Enforces a 256 KB HTTP body cap (`readBoundedUtf8`) and validates `html_url` via `ReleaseChecker.sanitizeReleaseUrl()` strictly against `https://github.com/<owner>/<repo>/` before launching an external browser (falling back to `AppConfig.GITHUB_RELEASES_URL` on any untrusted host/scheme/path).
 * Release APKs enable R8 code minification (`isMinifyEnabled = true`) and resource shrinking (`isShrinkResources = true`) with scoped keep rules in `app/proguard-rules.pro`.
@@ -1009,7 +1009,6 @@ To guarantee that every pre-release and final release provides a strictly monoto
 * **Automated Verification Suites:**
   * `node --test docs/viewer/test/*.test.js` (`config.test.js`, `crypto.test.js`, `pairing.test.js`, `signaling.test.js`, `storage.test.js`, `ui-i18n.test.js`, `webrtc.test.js` — 45 tests).
   * `.\gradlew.bat testDebugUnitTest` (195 JVM tests across 33 suites, including bidirectional Protocol v2 `WebViewerCryptoInteropTest` ↔ `interop-bridge.mjs` and 4-locale `LocaleResourcesTest`).
-
 
 
 

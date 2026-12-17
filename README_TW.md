@@ -63,7 +63,7 @@ CamMonitor 能將您閒置的舊 Android 手機化身為居家安全監控攝影
 CamMonitor 以獨立 APK 形式於 GitHub Releases 發布，無需 Google Play 帳號亦無任何第三方雲端綁定。
 
 1. **下載 APK 安裝檔：**
-   - 在您的鏡頭手機與觀看手機上，前往 [**GitHub Releases**](https://github.com/samlu/CamMonitor/releases/latest)。
+   - 在您的鏡頭手機與觀看手機上，前往 [**GitHub Releases**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest)。
    - 在 **Assets** 區塊下載最新版本的 `Camonitor-vX.Y.Z.apk` 檔案。
 2. **於 Android 系統安裝：**
    - 從瀏覽器下載清單或檔案管理員中點擊開啟下載的 `.apk` 檔案。

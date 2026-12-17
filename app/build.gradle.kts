@@ -274,7 +274,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-val appVersionName = "2.0.16"
+val appVersionName = "3.0.1"
 
 fun computeAndValidateVersionCode(version: String): Int {
     val regex = Regex("""^v?(\d+)\.(\d+)\.(\d+)(?:-(?:([a-zA-Z]+)[.-]?)?(\d{1,2}))?$""")
@@ -322,7 +322,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.a0soft.gphone.camonitor.next"
+        applicationId = "com.a0soft.gphone.camonitor"
         minSdk = 28
         targetSdk = 37
         versionCode = computeAndValidateVersionCode(appVersionName)
