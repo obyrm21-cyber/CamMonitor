@@ -11,3 +11,5 @@ Authorized viewer Offer camera auto-activation fix: 91127c36a88196045804adf155be
 Matrix 16 Metered TURN test build trigger: 2026-12-17
 
 Retry Matrix 16 Metered TURN test after Gradle wrapper validation adjustment: 2026-12-17
+
+Retry with executable Gradle wrapper: 2026-12-17
