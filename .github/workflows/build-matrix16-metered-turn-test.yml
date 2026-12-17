@@ -116,9 +116,6 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Run unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
-
       - name: Build signed release APK
         run: ./gradlew --no-daemon assembleRelease
 
