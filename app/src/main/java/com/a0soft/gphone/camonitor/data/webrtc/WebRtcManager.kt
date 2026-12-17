@@ -650,6 +650,16 @@ class WebRtcManager(private val context: Context) {
                 onIceCandidateGenerated(candidate)
             }
 
+            // Diagnostic only: expose STUN/TURN gathering errors without logging credentials.
+            override fun onIceCandidateError(event: IceCandidateErrorEvent) {
+                if (peerConnectionGenerations[peerId] != pcGen) return
+                AppLogger.e(
+                    tag,
+                    "ICE_CANDIDATE_ERROR peer=$peerId url=${event.url} address=${event.address} " +
+                        "port=${event.port} code=${event.errorCode} reason=${event.errorText}"
+                )
+            }
+
             override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {
                 if (peerConnectionGenerations[peerId] != pcGen) return
                 AppLogger.i(tag, "IceCandidates removed for $peerId: count=${candidates?.size ?: 0}")
