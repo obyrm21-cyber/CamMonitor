@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - matrix16-metered-turn-test
+      - matrix16-turn-diagnostics
   workflow_dispatch:
 
 permissions:
