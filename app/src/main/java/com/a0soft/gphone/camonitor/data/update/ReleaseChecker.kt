@@ -5,6 +5,7 @@ import com.a0soft.gphone.camonitor.config.AppConfig
 import com.a0soft.gphone.camonitor.log.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -16,8 +17,17 @@ import java.net.URL
 object ReleaseChecker {
     private const val TAG = "ReleaseChecker"
     const val DEFAULT_GITHUB_RELEASE_URL = AppConfig.GITHUB_LATEST_RELEASE_API_URL
+    val NEXT_GITHUB_RELEASES_API_URL =
+        "https://api.github.com/repos/${AppConfig.GITHUB_OWNER}/${AppConfig.GITHUB_REPO}/releases?per_page=100"
 
     const val MAX_RESPONSE_BYTES = 262_144
+    private const val MAX_NEXT_RELEASES_RESPONSE_BYTES = 1_048_576
+    private const val NEXT_APPLICATION_ID = "com.a0soft.gphone.camonitor.next"
+    private val NEXT_TAG_REGEX = Regex("""^v\d+\.\d+\.\d+-next[1-9]\d?$""")
+
+    fun defaultEndpointForCurrentVariant(): String =
+        if (BuildConfig.APPLICATION_ID == NEXT_APPLICATION_ID) NEXT_GITHUB_RELEASES_API_URL
+        else DEFAULT_GITHUB_RELEASE_URL
 
     /**
      * Allow the configured fork and the upstream project page for informational release links.
@@ -119,6 +129,64 @@ object ReleaseChecker {
     }
 
     /**
+     * Parses only published .next prereleases with the exact variant-specific APK asset name.
+     * Results are ordered by semantic version so stable releases and unrelated APKs are ignored.
+     */
+    fun parseNextReleasesJson(jsonStr: String): List<ReleaseInfo>? {
+        return try {
+            val releases = JSONArray(jsonStr)
+            val matching = mutableListOf<ReleaseInfo>()
+            for (index in 0 until releases.length()) {
+                val json = releases.optJSONObject(index) ?: continue
+                if (!json.optBoolean("prerelease", false) || json.optBoolean("draft", false)) continue
+
+                val tag = json.optString("tag_name", "").trim()
+                if (!NEXT_TAG_REGEX.matches(tag)) continue
+                val versionName = tag.removePrefix("v")
+                if (SemVer.parse(versionName) == null) continue
+                if (runCatching { VersionCodeHelper.compute(versionName) }.getOrDefault(0) <= 0) continue
+
+                val expectedAssetName = "Camonitor-next-$tag.apk"
+                val expectedAssetUrl =
+                    "https://github.com/${AppConfig.GITHUB_OWNER}/${AppConfig.GITHUB_REPO}/releases/download/$tag/$expectedAssetName"
+                val assets = json.optJSONArray("assets") ?: continue
+                var apkDigest: String? = null
+                var hasExpectedAsset = false
+                for (assetIndex in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(assetIndex) ?: continue
+                    if (asset.optString("name") == expectedAssetName &&
+                        asset.optString("browser_download_url") == expectedAssetUrl
+                    ) {
+                        hasExpectedAsset = true
+                        apkDigest = asset.optString("digest", "").takeIf { it.startsWith("sha256:") }
+                        break
+                    }
+                }
+                if (!hasExpectedAsset) continue
+
+                matching += ReleaseInfo(
+                    versionName = versionName,
+                    tag = tag,
+                    title = json.optString("name", "CamMonitor .next $tag"),
+                    releaseUrl = sanitizeReleaseUrl(
+                        json.optString("html_url", "${AppConfig.GITHUB_RELEASES_URL}/tag/$tag")
+                    ),
+                    releaseNotes = json.optString("body", ""),
+                    apkDownloadUrl = expectedAssetUrl,
+                    apkDigest = apkDigest
+                )
+            }
+
+            matching.sortedWith { left, right ->
+                SemVer.parse(left.versionName)!!.compareTo(SemVer.parse(right.versionName)!!)
+            }
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "Error parsing GitHub .next release list: ${e.message}")
+            null
+        }
+    }
+
+    /**
      * Evaluates if a given [ReleaseInfo] is newer than [currentVersionName].
      */
     fun evaluateRelease(release: ReleaseInfo, currentVersionName: String): ReleaseCheckResult {
@@ -146,9 +214,10 @@ object ReleaseChecker {
      */
     suspend fun checkLatestRelease(
         currentVersionName: String = BuildConfig.VERSION_NAME,
-        endpointUrl: String = DEFAULT_GITHUB_RELEASE_URL
+        endpointUrl: String? = null
     ): ReleaseCheckResult = withContext(Dispatchers.IO) {
-        var currentUrl = endpointUrl
+        val isNextVariant = BuildConfig.APPLICATION_ID == NEXT_APPLICATION_ID
+        var currentUrl = endpointUrl ?: defaultEndpointForCurrentVariant()
         var redirectsRemaining = 2
         try {
             while (true) {
@@ -180,9 +249,20 @@ object ReleaseChecker {
                     }
 
                     if (responseCode == HttpURLConnection.HTTP_OK) {
-                        val response = readBoundedUtf8(connection.inputStream)
-                        val release = parseReleaseJson(response)
-                            ?: return@withContext ReleaseCheckResult.Error("Failed to parse release payload")
+                        val response = readBoundedUtf8(
+                            connection.inputStream,
+                            if (isNextVariant) MAX_NEXT_RELEASES_RESPONSE_BYTES else MAX_RESPONSE_BYTES
+                        )
+                        val release = if (isNextVariant) {
+                            val candidates = parseNextReleasesJson(response)
+                                ?: return@withContext ReleaseCheckResult.Error("Failed to parse prerelease payload")
+                            candidates.lastOrNull {
+                                evaluateRelease(it, currentVersionName) is ReleaseCheckResult.UpdateAvailable
+                            } ?: return@withContext ReleaseCheckResult.UpToDate
+                        } else {
+                            parseReleaseJson(response)
+                                ?: return@withContext ReleaseCheckResult.Error("Failed to parse release payload")
+                        }
                         val result = evaluateRelease(release, currentVersionName)
                         AppLogger.i(TAG, "Update check result: ${result.javaClass.simpleName} (latest=${release.versionName})")
                         return@withContext result

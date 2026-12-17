@@ -62,9 +62,11 @@ CamMonitor turns your spare Android phone into a private, zero-account home secu
 
 CamMonitor is distributed as a standalone APK via GitHub Releases with no Google Play account or cloud dependencies required.
 
+This preparation targets the preview package `com.a0soft.gphone.camonitor.next`, which installs alongside the stable package `com.a0soft.gphone.camonitor`. To install or update the preview, choose a `.next` prerelease and its `Camonitor-next-vX.Y.Z-nextN.apk` asset from [GitHub Releases](https://github.com/obyrm21-cyber/CamMonitor/releases), not the stable `Camonitor-vX.Y.Z.apk`. Existing `.next` installations must manually install the first compatible preview APK (`3.0.1-next1`); after that, the in-app updater checks only the `.next` prerelease channel.
+
 1. **Download the APK**:
-   - Open [**GitHub Releases**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest) in your browser on both your Camera phone and your Viewer phone.
-   - Download the latest `Camonitor-vX.Y.Z.apk` file from the **Assets** section.
+   - For the stable app, open [**latest stable GitHub Release**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest) on both your Camera phone and your Viewer phone.
+   - For the `.next` preview app, use the prerelease and asset described above; download `Camonitor-vX.Y.Z.apk` only for the stable package.
 2. **Install on Android**:
    - Open the downloaded `.apk` file from your browser's download manager or a file manager app.
    - If prompted with *"For your security, your phone is not allowed to install unknown apps from this source"*:
@@ -174,4 +176,3 @@ To prevent spare phones from overheating, battery degradation/swelling, and shor
 ## License
 
 This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
-

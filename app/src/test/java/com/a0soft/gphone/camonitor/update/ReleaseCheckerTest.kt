@@ -23,6 +23,29 @@ class ReleaseCheckerTest {
         }
     """.trimIndent()
 
+    private fun nextReleaseJson(
+        tag: String,
+        prerelease: Boolean = true,
+        assetName: String = "Camonitor-next-$tag.apk"
+    ): String {
+        val repoBase = "https://github.com/${AppConfig.GITHUB_OWNER}/${AppConfig.GITHUB_REPO}"
+        return """
+            {
+              "tag_name":"$tag",
+              "name":"CamMonitor .next $tag",
+              "html_url":"$repoBase/releases/tag/$tag",
+              "body":".next test release",
+              "draft":false,
+              "prerelease":$prerelease,
+              "assets":[{
+                "name":"$assetName",
+                "browser_download_url":"$repoBase/releases/download/$tag/$assetName",
+                "digest":"sha256:0123456789abcdef"
+              }]
+            }
+        """.trimIndent()
+    }
+
     @Test
     fun testParseValidReleaseJson() {
         val release = ReleaseChecker.parseReleaseJson(sampleJson)
@@ -32,6 +55,54 @@ class ReleaseCheckerTest {
         assertEquals("CamMonitor v2.0.0", release.title)
         assertEquals("https://github.com/samlu/CamMonitor/releases/tag/v2.0.0", release.releaseUrl)
         assertTrue(release.releaseNotes.contains("Protocol v2"))
+    }
+
+    @Test
+    fun testNextVariantUsesPrereleaseListingEndpoint() {
+        assertEquals(
+            "https://api.github.com/repos/${AppConfig.GITHUB_OWNER}/${AppConfig.GITHUB_REPO}/releases?per_page=100",
+            ReleaseChecker.NEXT_GITHUB_RELEASES_API_URL
+        )
+        assertEquals(
+            ReleaseChecker.NEXT_GITHUB_RELEASES_API_URL,
+            ReleaseChecker.defaultEndpointForCurrentVariant()
+        )
+    }
+
+    @Test
+    fun testParseNextReleasesJsonFiltersStableAndWrongAssetThenSortsNumerically() {
+        val payload = listOf(
+            nextReleaseJson("v3.0.1-next10"),
+            nextReleaseJson("v3.0.1", prerelease = false, assetName = "Camonitor-v3.0.1.apk"),
+            nextReleaseJson("v3.0.1-next9", assetName = "Camonitor-v3.0.1-next9.apk"),
+            nextReleaseJson("v3.0.1-next2")
+        ).joinToString(prefix = "[", postfix = "]")
+
+        val releases = ReleaseChecker.parseNextReleasesJson(payload)
+        assertNotNull(releases)
+        assertEquals(
+            listOf("3.0.1-next2", "3.0.1-next10"),
+            releases!!.map { it.versionName }
+        )
+        assertEquals(
+            "https://github.com/${AppConfig.GITHUB_OWNER}/${AppConfig.GITHUB_REPO}/releases/download/v3.0.1-next10/Camonitor-next-v3.0.1-next10.apk",
+            releases.last().apkDownloadUrl
+        )
+        assertEquals("sha256:0123456789abcdef", releases.last().apkDigest)
+        assertTrue(
+            ReleaseChecker.evaluateRelease(releases.first(), "2.0.16") is ReleaseCheckResult.UpdateAvailable
+        )
+    }
+
+    @Test
+    fun testParseNextReleasesJsonDistinguishesInvalidFromNoMatchingRelease() {
+        assertNull(ReleaseChecker.parseNextReleasesJson("not json"))
+        assertEquals(
+            emptyList<ReleaseInfo>(),
+            ReleaseChecker.parseNextReleasesJson(
+                """[{"tag_name":"v3.0.1","prerelease":false,"assets":[]}]"""
+            )
+        )
     }
 
     @Test

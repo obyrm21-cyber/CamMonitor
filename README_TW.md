@@ -62,9 +62,11 @@ CamMonitor 能將您閒置的舊 Android 手機化身為居家安全監控攝影
 
 CamMonitor 以獨立 APK 形式於 GitHub Releases 發布，無需 Google Play 帳號亦無任何第三方雲端綁定。
 
+此準備版本使用預覽套件 `com.a0soft.gphone.camonitor.next`，可與正式套件 `com.a0soft.gphone.camonitor` 並存。安裝或更新預覽版時，請在 [GitHub Releases](https://github.com/obyrm21-cyber/CamMonitor/releases) 選擇 `.next` 預發布版本及其 `Camonitor-next-vX.Y.Z-nextN.apk`，不要選擇正式版 `Camonitor-vX.Y.Z.apk`。既有 `.next` 安裝需要先手動安裝第一個相容預覽 APK（`3.0.1-next1`）；完成後，App 內更新程式只會檢查 `.next` 預發布頻道。
+
 1. **下載 APK 安裝檔：**
-   - 在您的鏡頭手機與觀看手機上，前往 [**GitHub Releases**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest)。
-   - 在 **Assets** 區塊下載最新版本的 `Camonitor-vX.Y.Z.apk` 檔案。
+   - 正式版請在鏡頭手機與觀看手機上開啟 [**最新正式版 GitHub Release**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest)。
+   - `.next` 預覽版請依照上方說明選擇預發布版本及對應 APK；`Camonitor-vX.Y.Z.apk` 僅適用於正式套件。
 2. **於 Android 系統安裝：**
    - 從瀏覽器下載清單或檔案管理員中點擊開啟下載的 `.apk` 檔案。
    - 若系統跳出「為了保護您的安全，手機目前不允許安裝來源不明的應用程式」提示：
@@ -172,4 +174,3 @@ CamMonitor 以獨立 APK 形式於 GitHub Releases 發布，無需 Google Play �
 ## 授權條款
 
 本專案採用 Apache License 2.0 授權條款，詳情請參閱 [LICENSE](LICENSE) 檔案。
-

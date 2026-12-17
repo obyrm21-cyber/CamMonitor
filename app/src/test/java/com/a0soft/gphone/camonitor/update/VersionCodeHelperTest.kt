@@ -19,6 +19,16 @@ class VersionCodeHelperTest {
     }
 
     @Test
+    fun testNextVariantVersionCodeUpgradesFromPublishedNext() {
+        val publishedNext = VersionCodeHelper.compute("2.0.16")
+        val preparedNext = VersionCodeHelper.compute("3.0.1-next1")
+
+        assertEquals(200_001_699, publishedNext)
+        assertEquals(300_000_101, preparedNext)
+        assertTrue("The .next build must upgrade the published .next version", preparedNext > publishedNext)
+    }
+
+    @Test
     fun testPreReleaseBetaAndRc() {
         assertEquals(100_000_801, VersionCodeHelper.compute("1.0.8-beta01"))
         assertEquals(100_000_803, VersionCodeHelper.compute("1.0.8-beta03"))

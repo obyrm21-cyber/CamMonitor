@@ -99,4 +99,17 @@ class SemVerTest {
         val beta = SemVer.parse("1.0.8-beta")!!
         assertTrue(beta > alpha)
     }
+
+    @Test
+    fun testComparisonUsesNumericPrereleaseIdentifiers() {
+        val next2 = SemVer.parse("3.0.1-next2")!!
+        val next9 = SemVer.parse("3.0.1-next9")!!
+        val next10 = SemVer.parse("3.0.1-next10")!!
+        val alpha9 = SemVer.parse("3.0.1-alpha.9")!!
+        val alpha10 = SemVer.parse("3.0.1-alpha.10")!!
+
+        assertTrue(next9 > next2)
+        assertTrue(next10 > next9)
+        assertTrue(alpha10 > alpha9)
+    }
 }

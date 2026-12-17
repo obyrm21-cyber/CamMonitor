@@ -62,9 +62,11 @@ CamMonitor は、使っていない Android スマートフォンを、アカウ
 
 CamMonitor は GitHub Releases を通じてスタンドアロン APK として配布されており、Google Play アカウントやサードパーティのクラウドサービスは不要です。
 
+この準備版はプレビュー用パッケージ `com.a0soft.gphone.camonitor.next` を使用し、安定版パッケージ `com.a0soft.gphone.camonitor` と共存できます。プレビュー版をインストールまたは更新する場合は、[GitHub Releases](https://github.com/obyrm21-cyber/CamMonitor/releases) から `.next` のプレリリースと `Camonitor-next-vX.Y.Z-nextN.apk` を選択してください。安定版の `Camonitor-vX.Y.Z.apk` は選択しないでください。既存の `.next` 版には、最初の互換プレビュー APK（`3.0.1-next1`）を一度手動でインストールする必要があります。その後、アプリ内アップデーターは `.next` プレリリースのみを確認します。
+
 1. **APK のダウンロード:**
-   - カメラ側とビューアー側の両方のスマートフォンで [**GitHub Releases**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest) にアクセスします。
-   - **Assets** セクションから最新バージョンの `Camonitor-vX.Y.Z.apk` ファイルをダウンロードします。
+   - 安定版は、カメラ側とビューアー側の両方で [**最新の安定版 GitHub Release**](https://github.com/obyrm21-cyber/CamMonitor/releases/latest) を開いてください。
+   - `.next` プレビュー版は上記のプレリリースと対応 APK を選択してください。`Camonitor-vX.Y.Z.apk` は安定版パッケージ専用です。
 2. **Android へのインストール:**
    - ブラウザのダウンロード履歴またはファイルマネージャーから、ダウンロードした `.apk` ファイルを開きます。
    - 「セキュリティのため、お使いのスマートフォンではこの提供元からの不明なアプリをインストールすることはできません」と表示された場合:
@@ -174,4 +176,3 @@ CamMonitor は GitHub Releases を通じてスタンドアロン APK として�
 ## ライセンス
 
 このプロジェクトは Apache License 2.0 のもとでライセンスされています。詳しくは [LICENSE](LICENSE) ファイルを参照してください。
-
