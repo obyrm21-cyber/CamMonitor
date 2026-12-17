@@ -9,3 +9,5 @@ Camera-permission optional audio release 2.0.13 trigger: 2026-12-15
 Authorized viewer Offer camera auto-activation fix: 91127c36a88196045804adf155be3575393a859e
 
 Matrix 16 Metered TURN test build trigger: 2026-12-17
+
+Retry Matrix 16 Metered TURN test after Gradle wrapper validation adjustment: 2026-12-17
