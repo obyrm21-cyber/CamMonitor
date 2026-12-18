@@ -105,6 +105,38 @@ async function getIceServers(account) {
   if (!Array.isArray(servers) || !servers.some((s) => String(s.urls || "").startsWith("turn"))) throw new Error("Metered returned no TURN URLs");
   return servers;
 }
+async function createCloudflareIceServers() {
+  const keyId = process.env.CLOUDFLARE_TURN_KEY_ID || "";
+  const keySecret = process.env.CLOUDFLARE_TURN_KEY_SECRET || "";
+  if (!keyId || !keySecret) return null;
+  const response = await fetch(
+    `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(keyId)}/credentials/generate-ice-servers`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${keySecret}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ ttl: Math.min(172800, CREDENTIAL_TTL) }),
+      signal: AbortSignal.timeout(12000),
+    },
+  );
+  if (!response.ok) throw new Error(`Cloudflare TURN credential API ${response.status}`);
+  const data = await response.json();
+  if (!Array.isArray(data.iceServers) || !data.iceServers.some((s) => (Array.isArray(s.urls) ? s.urls : [s.urls]).some((u) => String(u || "").startsWith("turn")))) {
+    throw new Error("Cloudflare returned no TURN URLs");
+  }
+  return data.iceServers;
+}
+async function cloudflareFallback(reason) {
+  try {
+    const iceServers = await createCloudflareIceServers();
+    if (!iceServers) return null;
+    return { version: 1, account: "CLOUDFLARE", provider: "cloudflare", failover: true, fallbackReason: reason, iceServers };
+  } catch (error) {
+    return { error: error.message };
+  }
+}
 async function chooseAccount() {
   await Promise.all(accounts.map(refreshUsage));
   if (manualAccount !== "AUTO") return accounts.find((a) => a.id === manualAccount) || null;
@@ -130,7 +162,11 @@ const server = http.createServer(async (req, res) => {
       if (!authorized(req, CLIENT_TOKEN)) return json(res, 401, { error: "unauthorized" });
       if (!rateAllowed(req)) return json(res, 429, { error: "rate_limited" });
       const account = await chooseAccount();
-      if (!account) return json(res, 503, { error: "no_metered_account_configured", iceServers: STUN });
+      if (!account) {
+        const cloud = await cloudflareFallback("no_eligible_metered_account");
+        if (cloud && !cloud.error) return json(res, 200, cloud);
+        return json(res, 503, { error: "no_turn_provider_available", detail: cloud?.error || "Cloudflare TURN is not configured", iceServers: STUN });
+      }
       try {
         await ensureCredential(account);
         const iceServers = await getIceServers(account);
@@ -144,17 +180,19 @@ const server = http.createServer(async (req, res) => {
           try {
             await ensureCredential(fallback);
             const iceServers = await getIceServers(fallback);
-            return json(res, 200, { version: 1, account: fallback.id, expiresAt: new Date(fallback.credential.createdAt + CREDENTIAL_TTL * 1000).toISOString(), iceServers, failover: true });
+            return json(res, 200, { version: 1, account: fallback.id, provider: "metered", expiresAt: new Date(fallback.credential.createdAt + CREDENTIAL_TTL * 1000).toISOString(), iceServers, failover: true });
           } catch (fallbackError) { fallback.lastError = fallbackError.message; }
         }
-        return json(res, 503, { error: "turn_unavailable", iceServers: STUN });
+        const cloud = await cloudflareFallback(`metered_${account.id}_failed`);
+        if (cloud && !cloud.error) return json(res, 200, cloud);
+        return json(res, 503, { error: "turn_unavailable", detail: cloud?.error || "Cloudflare TURN is not configured", iceServers: STUN });
       }
     }
     if (url.pathname.startsWith("/admin/")) {
       if (!authorized(req, ADMIN_TOKEN)) return json(res, 401, { error: "unauthorized" });
       if (req.method === "GET" && url.pathname === "/admin/status") {
         await Promise.all(accounts.map(refreshUsage));
-        return json(res, 200, { mode: manualAccount, threshold: THRESHOLD, accounts: accounts.map((a) => ({ id: a.id, configured: true, usage: a.usage, credentialReady: !!a.credential && Date.now() >= a.credential.readyAt, lastError: a.lastError })) });
+        return json(res, 200, { mode: manualAccount, threshold: THRESHOLD, cloudflareConfigured: !!(process.env.CLOUDFLARE_TURN_KEY_ID && process.env.CLOUDFLARE_TURN_KEY_SECRET), accounts: accounts.map((a) => ({ id: a.id, configured: true, usage: a.usage, credentialReady: !!a.credential && Date.now() >= a.credential.readyAt, lastError: a.lastError })) });
       }
       if (req.method === "POST" && url.pathname === "/admin/active-account") {
         const body = await readBody(req);
