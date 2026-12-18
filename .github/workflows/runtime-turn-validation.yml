@@ -46,3 +46,10 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest
       - name: Build Android debug APK
         run: ./gradlew --no-daemon assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Matrix-runtime-turn-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
