@@ -185,15 +185,31 @@ class WebRtcManager(private val context: Context) {
 
     // Matrix 8's original Metered TURN configuration, restored unchanged in structure.
     // Credentials are supplied by the signed release workflow from repository Actions secrets.
-    private val iceServers = AppConfig.ICE_SERVERS.map { cfg ->
+    @Volatile private var iceServers = AppConfig.ICE_SERVERS.map { cfg ->
         PeerConnection.IceServer.builder(cfg.urls).apply {
             cfg.username?.let { setUsername(it) }
             cfg.credential?.let { setPassword(it) }
         }.createIceServer()
     }
 
+    private val remoteIceServerProvider = RemoteIceServerProvider(context)
+
     init {
+        remoteIceServerProvider.readCached()?.let { cached ->
+            if (cached.isNotEmpty()) iceServers = cached
+        }
         initPeerConnectionFactory()
+    }
+
+    /** Refresh server-managed TURN credentials before starting a new peer connection. */
+    suspend fun refreshRemoteIceServers(force: Boolean = false): Boolean {
+        val refreshed = remoteIceServerProvider.refresh(force) ?: return false
+        if (refreshed.isNotEmpty()) {
+            iceServers = refreshed
+            AppLogger.i(tag, "Updated runtime ICE configuration (${refreshed.size} servers)")
+            return true
+        }
+        return false
     }
 
     private fun createAudioDeviceModule(): JavaAudioDeviceModule {
