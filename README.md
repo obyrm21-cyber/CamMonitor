@@ -175,3 +175,8 @@ To prevent spare phones from overheating, battery degradation/swelling, and shor
 
 This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENSE) file for details.
 
+
+
+## Runtime TURN management (feature branch)
+
+The Matrix TURN manager is an optional server-side Metered credential broker. It keeps Metered Secret Keys in Railway variables, returns short-lived ICE credentials to Android, and can automatically move between configured Metered accounts when usage reaches the configured quota threshold. The manager is currently being validated on `feature/runtime-turn-manager-v2.0.14`; do not treat it as a stable release until the Android build and remote-network tests pass. Setup details: [`turn-manager/README.md`](turn-manager/README.md).
