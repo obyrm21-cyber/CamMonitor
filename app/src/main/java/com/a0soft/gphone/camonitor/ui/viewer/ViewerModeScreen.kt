@@ -346,6 +346,7 @@ fun ViewerModeScreen(
         )
         AppLogger.i("ViewerMode", "Signaling client startListening completed (connected=$isMqttListening, step1=${step1Dur}ms, activeBroker=${signalingClient.activeBrokerHostFlow.value})")
 
+        webRtcManager.refreshRemoteIceServers()
         val localIceCandidates = java.util.concurrent.CopyOnWriteArrayList<IceCandidate>()
 
         val pc = webRtcManager.createPeerConnection(targetCamera.deviceId) { candidate ->
