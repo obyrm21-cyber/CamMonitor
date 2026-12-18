@@ -70,23 +70,8 @@ async function createCredential(account) {
   account.credential = { apiKey: data.apiKey, username: data.username, createdAt: Date.now(), readyAt: Date.now() + 120000 };
   account.lastError = null;
 }
-async function findExistingCredential(account) {
-  try {
-    const url = new URL(`https://${account.domain}/api/v2/turn/credentials`);
-    url.searchParams.set("secretKey", account.secretKey);
-    url.searchParams.set("label", "matrix-runtime-pool");
-    const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
-    if (!response.ok) return false;
-    const payload = await response.json();
-    const found = (payload.data || []).find((item) => !item.expired && item.apiKey);
-    if (!found) return false;
-    account.credential = { apiKey: found.apiKey, username: found.username, createdAt: Date.now(), readyAt: 0 };
-    return true;
-  } catch { return false; }
-}
 async function ensureCredential(account, force = false) {
   if (!force && account.credential && Date.now() < account.credential.createdAt + CREDENTIAL_TTL * 1000 - 6 * 60 * 60 * 1000) return;
-  if (!force && await findExistingCredential(account)) return;
   await createCredential(account);
 }
 async function refreshUsage(account) {
