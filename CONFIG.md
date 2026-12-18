@@ -196,3 +196,7 @@ The following values remain hardcoded in source by design so accidental edits ca
 - **Anti-replay security window**: `±120,000 ms` timestamp tolerance and nonce retention TTL.
 - **Persistence & OS identifiers**: `cammonitor_secure_prefs`, `cammonitor_web_db`, Android notification channel IDs, WorkManager unique work name.
 - **Internal UI micro-timings**: touch-guard arm delay (`300 ms`), swipe-to-unlock threshold (`0.3` / `120 px`), border alphas.
+
+### Runtime TURN endpoint
+
+`webrtc.turnCredentialUrl` is an optional HTTPS URL for the Matrix TURN manager's `/v1/ice` endpoint. It is blank in the repository baseline and must be populated with the deployed Railway service URL before building the one-time Android update. Do not put Metered Secret Keys, usernames, passwords, or credential-scoped API keys in `cammonitor.config.json` or `cammonitor.local.json`; those remain server-managed. The Android client receives only short-lived ICE server credentials at runtime.
