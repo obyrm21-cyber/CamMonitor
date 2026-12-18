@@ -588,7 +588,7 @@ class CameraMonitorService : Service() {
         }
     }
 
-    private fun handleRemoteOffer(senderId: String, sdpStr: String, sid: String) {
+    private suspend fun handleRemoteOffer(senderId: String, sdpStr: String, sid: String) {
         val app = CamMonitorApp.instance
         val startTime = System.currentTimeMillis()
         if (!ProtocolV2.isValidRemoteSdp(sdpStr)) {
@@ -640,6 +640,8 @@ class CameraMonitorService : Service() {
             }
             OfferDedupAction.CREATE_NEW_PEER -> Unit
         }
+
+        app.webRtcManager.refreshRemoteIceServers()
 
         // Cancel previous inactivity countdown so old timer does not kill camera mid-handshake
         cancelInactivityTimer()
