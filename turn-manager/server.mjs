@@ -16,6 +16,7 @@ const accounts = ["A", "B"].map((id) => ({
   domain: process.env[`METERED_${id}_DOMAIN` || ""],
   secretKey: process.env[`METERED_${id}_SECRET_KEY` || ""],
   credential: null,
+  pendingCredential: null,
   usage: null,
   lastError: null,
 })).filter((a) => a.domain && a.secretKey);
@@ -67,10 +68,11 @@ async function createCredential(account) {
   if (!response.ok) throw new Error(`Metered credential create failed: ${response.status}`);
   const data = await response.json();
   if (!data.apiKey) throw new Error("Metered credential response omitted apiKey");
-  account.credential = { apiKey: data.apiKey, username: data.username, createdAt: Date.now(), readyAt: Date.now() + 120000 };
+  account.pendingCredential = { apiKey: data.apiKey, username: data.username, createdAt: Date.now(), readyAt: Date.now() + 120000 };
   account.lastError = null;
 }
 async function ensureCredential(account, force = false) {
+  if (account.pendingCredential) return;
   if (!force && account.credential && Date.now() < account.credential.createdAt + CREDENTIAL_TTL * 1000 - 6 * 60 * 60 * 1000) return;
   await createCredential(account);
 }
@@ -90,7 +92,11 @@ async function refreshUsage(account) {
   }
 }
 async function getIceServers(account) {
-  if (!account.credential || Date.now() < account.credential.readyAt) return null;
+  if (account.pendingCredential && Date.now() >= account.pendingCredential.readyAt) {
+    account.credential = account.pendingCredential;
+    account.pendingCredential = null;
+  }
+  if (!account.credential) return null;
   const url = new URL(`https://${account.domain}/api/v1/turn/credentials`);
   url.searchParams.set("apiKey", account.credential.apiKey);
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
@@ -102,8 +108,8 @@ async function getIceServers(account) {
 async function chooseAccount() {
   await Promise.all(accounts.map(refreshUsage));
   if (manualAccount !== "AUTO") return accounts.find((a) => a.id === manualAccount) || null;
-  const healthy = accounts.filter((a) => a.usage && a.usage.ratio < THRESHOLD);
-  healthy.sort((a, b) => a.usage.ratio - b.usage.ratio);
+  const healthy = accounts.filter((a) => !a.usage || a.usage.ratio < THRESHOLD);
+  healthy.sort((a, b) => (a.usage?.ratio ?? 0) - (b.usage?.ratio ?? 0));
   if (healthy.length) return healthy[0];
   return null;
 }
