@@ -136,6 +136,11 @@ To eliminate cross-platform drift between Android and the static Web Viewer (and
 
 ---
 
+
+### 1.4 Runtime TURN Credential Broker (optional)
+
+The Android WebRTC client may fetch ICE server arrays from `webrtc.turnCredentialUrl` before creating a PeerConnection. `RemoteIceServerProvider` caches only the returned expiring ICE credentials locally and falls back to the compiled STUN list when the endpoint is unavailable. The backend (`turn-manager/`) stores Metered Secret Keys server-side, creates credentials ahead of use, waits for Metered's propagation window, and selects a configured account using Metered current-usage data. Automatic failover is possible only when a second account is configured and its quota is available. Camera capture, audio capture/processing, MQTT signaling, and the Protocol v2 cryptographic envelope are not changed by this feature.
+
 ## 2. Security Architecture & Access Control
 
 ```mermaid
