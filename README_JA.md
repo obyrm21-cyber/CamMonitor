@@ -175,3 +175,8 @@ CamMonitor は GitHub Releases を通じてスタンドアロン APK として�
 
 このプロジェクトは Apache License 2.0 のもとでライセンスされています。詳しくは [LICENSE](LICENSE) ファイルを参照してください。
 
+
+
+## 実行時 TURN 管理（機能ブランチ）
+
+Matrix TURN Manager は、任意で利用できるサーバー側 Metered 認証情報ブローカーです。Metered Secret Key は Railway の環境変数にのみ保存し、Android には有効期限付き ICE 認証情報だけを返します。使用量が設定したしきい値に達すると、設定済み Metered アカウント間で自動切り替えできます。現在は `feature/runtime-turn-manager-v2.0.14` ブランチで検証中です。Android ビルドと外部ネットワークテストに合格するまでは、安定版として扱わないでください。設定方法：[`turn-manager/README.md`](turn-manager/README.md)。
