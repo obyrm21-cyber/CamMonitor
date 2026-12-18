@@ -3,7 +3,7 @@ import { URL } from "node:url";
 import crypto from "node:crypto";
 
 const PORT = Number(process.env.PORT || 3000);
-const CLIENT_TOKEN = process.env.TURN_CLIENT_TOKEN || "";
+const CLIENT_TOKEN = process.env.TURN_CLIENT_TOKEN || "matrix-android-v1";
 const ADMIN_TOKEN = process.env.TURN_ADMIN_TOKEN || "";
 const THRESHOLD = Math.min(0.99, Math.max(0.5, Number(process.env.TURN_FAILOVER_THRESHOLD || 0.90)));
 const CREDENTIAL_TTL = Math.max(6 * 60 * 60, Number(process.env.TURN_CREDENTIAL_TTL_SECONDS || 172800));
@@ -120,8 +120,7 @@ async function chooseAccount() {
   const healthy = accounts.filter((a) => a.usage && a.usage.ratio < THRESHOLD);
   healthy.sort((a, b) => a.usage.ratio - b.usage.ratio);
   if (healthy.length) return healthy[0];
-  const withUsage = accounts.filter((a) => a.usage).sort((a, b) => a.usage.ratio - b.usage.ratio);
-  return withUsage[0] || accounts[0] || null;
+  return null;
 }
 async function readBody(req) {
   let raw = "";
