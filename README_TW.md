@@ -173,3 +173,8 @@ CamMonitor 以獨立 APK 形式於 GitHub Releases 發布，無需 Google Play �
 
 本專案採用 Apache License 2.0 授權條款，詳情請參閱 [LICENSE](LICENSE) 檔案。
 
+
+
+## 執行階段 TURN 管理（功能分支）
+
+Matrix TURN 管理器是可選的伺服器端 Metered 憑證代理。Metered Secret Key 僅保存在 Railway 變數中，Android 只會取得短效 ICE 憑證；當用量達到設定門檻時，可在已設定的 Metered 帳戶之間自動切換。目前仍在 `feature/runtime-turn-manager-v2.0.14` 功能分支驗證中；Android 建置及外網測試通過前，請勿視為正式穩定版本。設定說明：[`turn-manager/README.md`](turn-manager/README.md)。
