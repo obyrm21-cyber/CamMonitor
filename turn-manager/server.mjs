@@ -11,7 +11,7 @@ const ROTATE_MS = Math.max(60 * 60 * 1000, Number(process.env.TURN_ROTATE_MS || 
 const RATE_LIMIT = Number(process.env.TURN_RATE_LIMIT_PER_MINUTE || 60);
 const STUN = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
 
-const accounts = ["A", "B"].map((id) => ({
+const accounts = ["A", "B", "C"].map((id) => ({
   id,
   domain: process.env[`METERED_${id}_DOMAIN` || ""],
   secretKey: process.env[`METERED_${id}_SECRET_KEY` || ""],
@@ -137,7 +137,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { version: 1, account: account.id, expiresAt: new Date(account.credential.createdAt + CREDENTIAL_TTL * 1000).toISOString(), iceServers });
       } catch (error) {
         account.lastError = error.message;
-        const fallback = accounts.find((a) => a.id !== account.id && a.usage && a.usage.ratio < THRESHOLD);
+        const fallback = accounts
+          .filter((a) => a.id !== account.id && (!a.usage || a.usage.ratio < THRESHOLD))
+          .sort((a, b) => (a.usage?.ratio ?? 0) - (b.usage?.ratio ?? 0))[0] || null;
         if (fallback) {
           try {
             await ensureCredential(fallback);
