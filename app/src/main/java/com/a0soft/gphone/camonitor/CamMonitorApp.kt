@@ -49,6 +49,9 @@ class CamMonitorApp : Application() {
         securityRepository = DefaultSecurityRepository(this, timeProvider)
         signalingClient = MqttSignalingClient(securityRepository, this, timeProvider)
         webRtcManager = WebRtcManager(this)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob()).launch {
+            webRtcManager.refreshRemoteIceServers(force = true)
+        }
         torchManager = TorchManager(this)
 
         com.a0soft.gphone.camonitor.ui.common.AppLifecycleObserver.init(this)
